@@ -42,7 +42,7 @@ python scripts\verify_published_update.py --url <note_url> --expected-title <tit
 9. `review_required` は候補と機械lint指摘をチャットへ提示し、本人の採否を待つ。本人の本文・語り口や採否を自動変更しない。公開事実の台帳記録と本文点検の完了は別に扱う。
 10. 実更新する場合も、X 投稿 option は使わない。
 
-公開済み記事の扉絵・本文を再更新した場合は、`references/post-publish-context-proof.md` の更新記事ルートを使う。公開APIの現在値で記事ID・所有者・公開状態・題名・アイキャッチ素材IDと必要な本文句を照合する。元draftがなければ仮のdraftを作らず、`post_publish.py` のdraft遷移も使わない。台帳は利用側の既存writer/RSS経路で更新し、`--ledger`で同じ記事の1行を読み取り再照合する。検査器はファイルを書き出さない。
+公開済み記事の扉絵・本文を再更新した場合は、`references/post-publish-context-proof.md` の更新記事ルートを使う。公開ページの現在値で記事ID・所有者・公開状態・題名・アイキャッチ素材IDと必要な本文句を照合する。元draftがなければ仮のdraftを作らず、`post_publish.py` のdraft遷移も使わない。台帳は利用側の既存writer/RSS経路で更新し、`--ledger`で同じ記事の1行を読み取り再照合する。検査器はファイルを書き出さない。
 
 ## 記事データと実行コードの分離
 

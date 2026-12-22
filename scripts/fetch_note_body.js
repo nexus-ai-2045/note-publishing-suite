@@ -88,6 +88,8 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage();
+    // ページ自身も /api/ を呼ぶ。noteの robots.txt が自動の読み込みを断っているので止める
+    await page.route(/^https:\/\/note\.com\/api\//, (route) => route.abort());
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: TIMEOUT_MS });
     const text = await extractArticleBody(page);
     // stdoutにテキストを出力（改行で正規化）
