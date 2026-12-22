@@ -209,6 +209,19 @@ def test_x_post_time_is_decoded_offline_in_jst(monkeypatch, capsys, tmp_path, de
     deny_network.assert_not_called()
 
 
+def test_x_post_time_reads_app_links_and_uppercase_hosts(monkeypatch, capsys, tmp_path):
+    post_id = snowflake("2026-10-25 08:30")
+    path = tmp_path / "draft.md"
+    path.write_text(
+        f"https://x.com/i/web/status/{post_id}\nhttps://X.com/example/status/{post_id}\n",
+        encoding="utf-8",
+    )
+    code, result = invoke(monkeypatch, capsys, path)
+    posts = [f for f in result["findings"] if f["code"] == "x_post_time"]
+    assert code == 0
+    assert [p["posted_at_jst"] for p in posts] == ["2026-10-25 08:30 JST"] * 2
+
+
 def test_terms_flag_mismatches_without_rewriting(monkeypatch, capsys, tmp_path):
     terms = tmp_path / "terms.json"
     terms.write_text(json.dumps({"terms": [

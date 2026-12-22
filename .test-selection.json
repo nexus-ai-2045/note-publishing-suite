@@ -93,11 +93,10 @@
         "skills/**",
         "vendor/**"
       ],
+      "dependency_mode": "mapped",
       "tests": [
-        "scripts/test_skill_integration.py",
-        "tests/test_package_consistency_check.py",
-        "tests/test_skill_pointer_check.py",
-        "tests/test_pre_publish_editorial_review.py"
+        "tests/test_*.py",
+        "scripts/test_*.py"
       ]
     },
     {
@@ -136,8 +135,10 @@
         ".gitattributes",
         ".editorconfig"
       ],
+      "dependency_mode": "mapped",
       "tests": [
-        "tests/test_docs_sync_check.py"
+        "tests/test_*.py",
+        "scripts/test_*.py"
       ]
     },
     {

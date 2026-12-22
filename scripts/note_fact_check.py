@@ -29,7 +29,7 @@ PATTERNS = {
 }
 
 
-X_STATUS = re.compile(r"https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/[A-Za-z0-9_]+/status(?:es)?/(\d{10,20})")
+X_STATUS = re.compile(r"https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/(?:i/web|[A-Za-z0-9_]+)/status(?:es)?/(\d{10,20})", re.IGNORECASE)
 X_EPOCH_MS = 1288834974657
 JST = timezone(timedelta(hours=9))
 
