@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   gate:
-    uses: nexus-ai-2045/repo-preflight/.github/workflows/preflight-gate.yml@claude/project-thread-cg92pn # 止まることを確かめる一時の指定
+    uses: nexus-ai-2045/repo-preflight/.github/workflows/preflight-gate.yml@1d38547820e86a53925b0122238bc4737c95a3ed # repo-preflight #121 の仮の版
   # 必須にするのはこの集約ジョブ。if: で飛ばしても skipped は成功にならず赤になる
   all-green:
     if: always()
