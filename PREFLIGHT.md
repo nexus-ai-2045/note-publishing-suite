@@ -73,7 +73,7 @@ python -m pip install --no-index --require-hashes -r requirements-tools.txt
 python -m ai_ratchet_gate --repo .
 
 # 2) repo-preflight（上流 clone。検査ロジックはコピーしない）
-REPO_PREFLIGHT_SHA="$(sed -n 's/^  REPO_PREFLIGHT_SHA: //p' .github/workflows/repository-guarantees.yml)"
+REPO_PREFLIGHT_SHA="$(sed -nE 's#^ +uses: nexus-ai-2045/repo-preflight/\.github/workflows/preflight-gate\.yml@([0-9a-f]{40})( .*)?$#\1#p' .github/workflows/preflight.yml)"
 git clone --no-checkout https://github.com/nexus-ai-2045/repo-preflight.git /tmp/repo-preflight
 git -C /tmp/repo-preflight checkout --detach "$REPO_PREFLIGHT_SHA"
 test "$(git -C /tmp/repo-preflight rev-parse HEAD)" = "$REPO_PREFLIGHT_SHA"

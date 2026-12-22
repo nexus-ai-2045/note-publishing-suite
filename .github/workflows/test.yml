@@ -26,8 +26,6 @@ permissions:
 
 env:
   PYTHONUTF8: "1"
-  # テストの内容・環境はNPS policyが所有し、選択処理だけ固定版を参照する。
-  TEST_SELECTOR_REF: "1382b86b80ad1d7a55dee82d705a139aee24fd7d"
   TEST_SELECTION_BASE: ${{ github.event.pull_request.base.sha || github.event.before || inputs.base_ref }}
 
 jobs:
@@ -114,6 +112,14 @@ jobs:
           path: nps
           fetch-depth: 0
 
+      # テストの内容・環境はNPS policyが所有し、選択処理だけrepo-preflightを使う。
+      - name: 共通selectorの版をpreflight.ymlのusesから読む
+        shell: bash
+        run: |
+          sha="$(sed -nE 's#^ +uses: nexus-ai-2045/repo-preflight/\.github/workflows/preflight-gate\.yml@([0-9a-f]{40})( .*)?$#\1#p' .github/workflows/preflight.yml)"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "repo-preflight の版を1つに決められません" >&2; exit 1; }
+          echo "TEST_SELECTOR_REF=$sha" >> "$GITHUB_ENV"
+
       - name: 共通selectorの固定版を取得
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -192,6 +198,14 @@ jobs:
         with:
           path: nps
           fetch-depth: 0
+
+      # テストの内容・環境はNPS policyが所有し、選択処理だけrepo-preflightを使う。
+      - name: 共通selectorの版をpreflight.ymlのusesから読む
+        shell: bash
+        run: |
+          sha="$(sed -nE 's#^ +uses: nexus-ai-2045/repo-preflight/\.github/workflows/preflight-gate\.yml@([0-9a-f]{40})( .*)?$#\1#p' .github/workflows/preflight.yml)"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "repo-preflight の版を1つに決められません" >&2; exit 1; }
+          echo "TEST_SELECTOR_REF=$sha" >> "$GITHUB_ENV"
 
       - name: 共通selectorの固定版を取得
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
