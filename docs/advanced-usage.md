@@ -98,7 +98,7 @@ PDCAは「記事内の改善→公開直後の確認→記事の成果→同テ�
 
 ## 毎回の開発検査
 
-PRとmain/master更新の既存test workflowから、固定版のrepo-preflightとai-ratchet-gateを自動実行します。`package-smoke`はその成功が前提です。課金制限で開始されない場合はローカル相当の結果と区別し、設定や保護ルールを迂回しません。詳しくは [PREFLIGHT.md](../PREFLIGHT.md)。
+PRとmain/master更新で、test workflowが全テストをUbuntu、installerのテストをWindowsで実行します。必須チェックは`all-green`です。課金制限で開始されない場合はローカル相当の結果と区別し、設定や保護ルールを迂回しません。
 
 入力ガードは、対象・保護本文の変化と一時的な読取り失敗を診断コードで分離します。URL入力は1回に限定し、読取り照合は最大6回で停止します。深いカード構造は欠落のないJSONで照合します。
 
