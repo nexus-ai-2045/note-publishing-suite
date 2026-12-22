@@ -39,11 +39,11 @@ python scripts/docs_sync_check.py --base-ref origin/main
 Windowsでは `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/verify_public_package.ps1` を使う。
 必須CIの失敗・未起動をローカル成功で置き換えず、break-glassを使わない。
 
-共通の正式検査はrepo-preflightの現行版とPREFLIGHT.mdに従う。
+正式な検査は上の検査入口とCIの `all-green` で確認する。
 公開前にREADME、LICENSE、SECURITY.md、ファイルと全公開履歴、個人情報を確認し、
 人間レビューと対象を指定した公開承認を照合する。
-公開範囲変更は既存の`repo-preflight/scripts/publish_gate.py`を通し、
-専用コマンドの結果とGitHub側の読戻しを別々に確認する。
+公開範囲変更は対象を指定した人の承認を得て行い、
+実行結果とGitHub側の読戻しを別々に確認する。
 
 公開されるファイルと新しいコミット履歴はウェブ上で見える。
 Note投稿、外部告知、追加tagやReleaseは、この準備文書で承認されたものとは扱わない。

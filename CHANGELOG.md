@@ -19,6 +19,23 @@
 - `python -m pytest tests/test_note_publication_lifecycle.py tests/test_note_work_packet_check.py tests/test_publication_lifecycle_workflow.py tests/test_note_workflow_gate.py -q`
 - 実観測の真正性、外部操作の成功、他端末での稼働はローカルJSONの検査だけでは保証しない。公開・配布は別承認。
 
+## 0.3.37
+
+日付: 2026-12-22
+
+変更:
+- repo-preflight と AI Ratchet Gate を外した（preflight / repository-guarantees workflow、hooks、整合性設定、baseline、`vendor/` の保全ソース、`requirements-tools.txt`、専用テスト）。private 名義の denylist 照合と tracked∧ignored の検査はなくなる。
+- 差分でテストを選ぶ仕組み（`.test-selection.json`、`scripts/run_selected_tests.py`）をやめ、Ubuntu で全テスト、Windows で installer のテストを毎回回す。必須チェックの `all-green` は `test.yml` から出す。
+
+検証:
+- `python -m pytest scripts/test_skill_integration.py tests -q`
+- `python -m pytest -q`
+- `python -m ruff check scripts tests`
+
+公開境界:
+- Note 投稿、予約投稿、SNS 共有、外部告知は未実行。
+- GitHub リリース作成、タグ作成、リポジトリ公開範囲変更は未実行。
+
 ## 0.3.36
 
 日付: 2026-11-22

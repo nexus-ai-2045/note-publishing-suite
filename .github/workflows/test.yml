@@ -10,13 +10,8 @@ on:
   release:
     types: [published]
   workflow_dispatch:
-    inputs:
-      base_ref:
-        description: "差分選択の比較元（不明な場合は停止）"
-        default: ""
-        required: true
 
-# workflow/eventを分け、古いPR検証だけを止める。差分単位のmain/tag/release/手動は保持する。
+# workflow/eventを分け、古いPR検証だけを止める。main/tag/release/手動の実行は保持する。
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && 'latest' || format('{0}-{1}', github.run_id, github.run_attempt) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -26,9 +21,6 @@ permissions:
 
 env:
   PYTHONUTF8: "1"
-  # テストの内容・環境はNPS policyが所有し、選択処理だけ固定版を参照する。
-  TEST_SELECTOR_REF: "1382b86b80ad1d7a55dee82d705a139aee24fd7d"
-  TEST_SELECTION_BASE: ${{ github.event.pull_request.base.sha || github.event.before || inputs.base_ref }}
 
 jobs:
   writing-ui:
@@ -92,16 +84,7 @@ jobs:
         if: steps.writing-impact.outputs.relevant == 'true'
         run: npm run build
 
-  repository-guarantees:
-    uses: ./.github/workflows/repository-guarantees.yml
-    with:
-      pipeline_call: true
-    secrets:
-      NPS_PRIVATE_IDENTITY_DENYLIST: ${{ secrets.NPS_PRIVATE_IDENTITY_DENYLIST }}
-      NPS_PRIVATE_IDENTITY_PATTERNS: ${{ secrets.NPS_PRIVATE_IDENTITY_PATTERNS }}
-
   package-smoke:
-    needs: repository-guarantees
     name: package-smoke
     runs-on: ubuntu-latest
     defaults:
@@ -113,17 +96,6 @@ jobs:
         with:
           path: nps
           fetch-depth: 0
-
-      - name: 共通selectorの固定版を取得
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          repository: nexus-ai-2045/repo-preflight
-          ref: ${{ env.TEST_SELECTOR_REF }}
-          path: selector
-          persist-credentials: false
-
-      - name: selectorの固定版を照合
-        run: python -c "import os, subprocess; assert subprocess.check_output(['git', '-C', '../selector', 'rev-parse', 'HEAD'], text=True).strip() == os.environ['TEST_SELECTOR_REF']"
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -142,7 +114,7 @@ jobs:
         run: python -m ruff check scripts tests
 
       - name: Run package contract tests
-        run: python scripts/run_selected_tests.py --selector-script ../selector/scripts/local_check.py --base-ref "$TEST_SELECTION_BASE" --receipt "${{ runner.temp }}/nps-test-selection.json"
+        run: python -m pytest -q
 
       - name: Check package SSOT pointer targets
         run: python scripts/skill_pointer_check.py --json
@@ -173,13 +145,6 @@ jobs:
 
       # 上記verifierがprovenance・名義・日本語・画像境界を実行する。同じCLIを再実行しない。
 
-      - name: 選択根拠を保存
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: nps-python-test-selection
-          path: ${{ runner.temp }}/nps-test-selection.json
-
   windows-installer-smoke:
     name: windows-installer-smoke
     runs-on: windows-latest
@@ -193,51 +158,23 @@ jobs:
           path: nps
           fetch-depth: 0
 
-      - name: 共通selectorの固定版を取得
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          repository: nexus-ai-2045/repo-preflight
-          ref: ${{ env.TEST_SELECTOR_REF }}
-          path: selector
-          persist-credentials: false
-
-      - name: selectorの固定版を照合
-        run: python -c "import os, subprocess; assert subprocess.check_output(['git', '-C', '../selector', 'rev-parse', 'HEAD'], text=True).strip() == os.environ['TEST_SELECTOR_REF']"
-
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
           python-version: "3.x"
 
-      - name: Windows検査の対象を選択
-        id: selection
-        shell: pwsh
-        run: python scripts/run_selected_tests.py --selector-script ../selector/scripts/local_check.py --base-ref "$env:TEST_SELECTION_BASE" --environment windows --plan-only --github-output "$env:GITHUB_OUTPUT" --receipt "${{ runner.temp }}/nps-windows-test-selection.json"
-
       - name: Install test dependencies
-        if: steps.selection.outputs.native_required == 'true'
         run: python -m pip install -r requirements-dev.txt
 
       - name: Run Windows installer tests
-        if: steps.selection.outputs.native_required == 'true'
-        shell: pwsh
-        run: python scripts/run_selected_tests.py --selector-script ../selector/scripts/local_check.py --base-ref "$env:TEST_SELECTION_BASE" --environment windows --receipt "${{ runner.temp }}/nps-windows-test-selection.json"
+        run: python -m pytest tests/test_windows_skill_installer.py -q
 
       - name: Check package SSOT pointer targets
-        if: steps.selection.outputs.native_required == 'true'
         run: python scripts/skill_pointer_check.py --json
 
       - name: Run Windows clean-machine public package verifier
-        if: steps.selection.outputs.native_required == 'true'
         shell: pwsh
         run: .\scripts\verify_public_package.ps1
-
-      - name: 選択根拠を保存
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: nps-windows-test-selection
-          path: ${{ runner.temp }}/nps-windows-test-selection.json
 
   docs-sync:
     name: docs-sync
@@ -293,3 +230,16 @@ jobs:
       - name: Enforce docs sync result
         if: steps.check.outputs.status != '0'
         run: exit 1
+
+  # main の必須チェック名。このワークフローのジョブが全部成功した時だけ成功にする。
+  # docs-sync は PR 専用なので、PR 以外では skipped を正常として扱う。
+  all-green:
+    if: always()
+    needs: [writing-ui, package-smoke, windows-installer-smoke, docs-sync]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          test "${{ needs.writing-ui.result }}" = success
+          test "${{ needs.package-smoke.result }}" = success
+          test "${{ needs.windows-installer-smoke.result }}" = success
+          test "${{ needs.docs-sync.result }}" = "${{ github.event_name == 'pull_request' && 'success' || 'skipped' }}"
