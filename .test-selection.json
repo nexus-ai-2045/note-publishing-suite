@@ -178,6 +178,19 @@
     },
     {
       "changes": [
+        "scripts/fetch_note_body.js",
+        "scripts/sync_note_public_snapshot.py",
+        "scripts/verify_published_update.py",
+        "tests/test_sync_note_public_snapshot.py"
+      ],
+      "dependency_mode": "mapped",
+      "tests": [
+        "tests/test_*.py",
+        "scripts/test_*.py"
+      ]
+    },
+    {
+      "changes": [
         "scripts/note_fact_check.py",
         "tests/test_note_fact_check_search.py"
       ],

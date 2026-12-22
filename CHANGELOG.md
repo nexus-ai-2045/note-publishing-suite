@@ -27,6 +27,7 @@
 - 公開本文の写し取り（`sync_note_public_snapshot.py`）と更新後の照合（`verify_published_update.py`）は、noteの `robots.txt` が自動の読み込みを断っている `/api/` を使わず、公開記事のページを1回だけ読む。照合結果の `source` は `live_public_note_page` になる。
 - `fetch_note_body.js` は、記事のページ自身が呼ぶ `/api/` も止める。
 - 断られた入口を呼ぶプログラムが入ったら落ちる試験を追加。
+- `.test-selection.json` で、上の道具と試験の変更を全テストへ対応付ける。対応する試験が決まらず、試験の前に止まっていたため。
 
 検証:
 - `python -m pytest -q`: 2749件成功、20件省略。
