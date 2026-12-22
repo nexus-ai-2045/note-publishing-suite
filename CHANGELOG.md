@@ -2,7 +2,6 @@
 
 ## 未リリース
 
-- CIが使う repo-preflight の版を、`.github/workflows/preflight.yml` の `uses:` の1行にまとめる。4つの版に分かれていた共通ゲート・開発保証・テスト選択・整合設定が、同じ版を使う。更新はDependabotのPRで受け取る。
 - 共同執筆の保存・復旧時に置換される本文ファイルを保持し、保存確認後の外部編集や開いたままの旧ファイルへの書込みを失わない。再読込みは本文を書き直さない。
 - 初回テーマ作成中断の復旧と、未復旧の同じテーマへの作成拒否を追加。保全先と保存方式の制約は `docs/collaborative-writing.md` に記載。
 - 非空の生成本文は由来blocksが空・省略でも全文との対応を検査する。
@@ -19,6 +18,14 @@
 検証:
 - `python -m pytest tests/test_note_publication_lifecycle.py tests/test_note_work_packet_check.py tests/test_publication_lifecycle_workflow.py tests/test_note_workflow_gate.py -q`
 - 実観測の真正性、外部操作の成功、他端末での稼働はローカルJSONの検査だけでは保証しない。公開・配布は別承認。
+
+## 0.3.37
+
+日付: 2026-12-22
+
+変更:
+- CIが使う repo-preflight の版を、`.github/workflows/preflight.yml` の `uses:` の1行にまとめる。4つの版に分かれていた共通ゲート・開発保証・テスト選択・整合設定が、同じ版を使う。更新はDependabotのPRで受け取る。
+- 名義の検査を、送信前（`push`）ではなくPRを開く時（`open_pr`）の検査として呼ぶ。新しい版の `push` はログインした `gh` を要し、CIでは全項目が合格でも止まるため。
 
 ## 0.3.36
 

@@ -47,6 +47,8 @@ GitHubの必須チェック設定も同じ変更単位で `base-guard` を除き
 
 `repository-guarantees`は、private設定を読む`private-readiness`と、候補のwheel・ratchet・整合性検査を行う別jobへ分ける。private jobは候補内のPython、pip、package、Nodeコードを実行しない。上流repo-preflightを固定SHAで取得し、実HEADを照合してから隔離Pythonで起動する。対象もイベントのSHAでcheckoutし、base/headを検査間で固定する。
 
+repo-preflight の更新PRは、届いたままでは2つの検査で止まる。Dependabot が起動した CI には Actions の secrets が渡らないため `private-readiness` が止まり、`package.yaml` の版を上げる決まりのため `package-smoke` も止まる。中身を確かめてから、更新PRの枝に版上げと変更履歴のコミットを足す。人の push で動く CI には secrets が渡る（[GitHub Docs](https://docs.github.com/en/code-security/dependabot/troubleshooting-dependabot/troubleshooting-dependabot-on-github-actions)）。
+
 PRの名義検査は投稿者の実headを対象とし、GitHubが生成した一時merge commitを投稿者のコミットへ混ぜない。候補実行jobはイベントの合成merge SHAを検査し、検査済みの実headとbaseがその祖先であることを照合する。PRの合成merge作者を通すために名義policyを緩めない。下記のcommitter専用派生入力も、作者への流用は役割別検査で拒否する。
 
 PRでは`scan_base`を`merge-base(event_base, authored_head)`とし、分岐後の著者コミットを検査する。`event_base`はイベントが示す実baseのまま別出力に保持する。統合jobはこの実base・著者headをイベント値へ照合し、両方が合成mergeの祖先であることを検証する。forkpointを統合baseの代わりへ流用せず、不正base・共通履歴のないPRは停止する。
