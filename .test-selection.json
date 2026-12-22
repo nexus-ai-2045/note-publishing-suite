@@ -23,7 +23,9 @@
         ".github/scripts/base_guard_review.py",
         "tests/test_base_guard_review.py",
         "tests/test_ci_execution_routing.py",
-        ".github/workflows/preflight.yml"
+        ".github/workflows/preflight.yml",
+        ".github/workflows/repository-guarantees.yml",
+        "tests/test_ci_private_readiness.py"
       ],
       "tests": [
         "tests/test_run_selected_tests.py",
@@ -88,6 +90,7 @@
     {
       "changes": [
         "data/**",
+        "imported/**",
         "assets/**",
         "content/**",
         "skills/**",
@@ -150,7 +153,11 @@
         "package-lock.json",
         "pnpm-lock.yaml"
       ],
-      "no_tests": true
+      "dependency_mode": "mapped",
+      "tests": [
+        "tests/test_*.py",
+        "scripts/test_*.py"
+      ]
     },
     {
       "changes": [

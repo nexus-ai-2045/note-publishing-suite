@@ -220,7 +220,10 @@ jobs:
                   identity_gate.load_policy()
                   os.environ.pop("PREFLIGHT_PRIVATE_PATTERNS_FILE", None)
                   derived = json.loads(patterns)
-                  for identity in sorted(public_policy.committer_only):
+                  # GitHubの記録者と、公開名簿にあるbot（Dependabotなど）だけを足す。人の名義は足さない。
+                  bots = {value for value in public_policy.identities
+                          if value.rsplit(" <", 1)[0].endswith("[bot]")}
+                  for identity in sorted(public_policy.committer_only | bots):
                       name, email = identity.rsplit(" <", 1)
                       email = email.removesuffix(">")
                       if email not in derived.setdefault("allow_emails", []):
