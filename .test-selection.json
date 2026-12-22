@@ -23,6 +23,7 @@
         ".github/scripts/base_guard_review.py",
         "tests/test_base_guard_review.py",
         "tests/test_ci_execution_routing.py",
+        "tests/test_ci_private_readiness.py",
         ".github/workflows/preflight.yml",
         ".github/workflows/repository-guarantees.yml",
         ".github/dependabot.yml",
