@@ -19,6 +19,17 @@
 - `python -m pytest tests/test_note_publication_lifecycle.py tests/test_note_work_packet_check.py tests/test_publication_lifecycle_workflow.py tests/test_note_workflow_gate.py -q`
 - 実観測の真正性、外部操作の成功、他端末での稼働はローカルJSONの検査だけでは保証しない。公開・配布は別承認。
 
+## 0.3.37
+
+日付: 2026-12-23
+
+変更:
+- CIの非公開側の名義検査で、公開名簿にある `[bot]` の名義（Dependabotなど）も認める。人の名義は足さない。
+- `.test-selection.json` で、`writing-app/` と `imported/` の変更を全テストへ対応付ける。対応する試験が決まらず、試験の前に止まっていたため。
+
+検証:
+- `python -m pytest -q`: 2740件成功、25件省略。
+
 ## 0.3.36
 
 日付: 2026-11-22
