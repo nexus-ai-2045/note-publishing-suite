@@ -65,7 +65,8 @@ import json, os, pathlib, stat, subprocess, sys
 assert "PRIVATE_DENYLIST_INPUT" not in os.environ
 assert "PRIVATE_PATTERNS_INPUT" not in os.environ
 assert pathlib.Path.cwd() == pathlib.Path(os.environ["RUNNER_TEMP"])
-assert "--repo" in sys.argv and "--intent" in sys.argv and "--base-ref" in sys.argv
+assert "--repo" in sys.argv and "--base-ref" in sys.argv
+assert sys.argv[sys.argv.index("--intent") + 1] == "open_pr"
 # A tiny trusted-scanner fixture: the author policy permits Fixture, not the
 # platform-generated merge identity. Production uses the pinned full validator.
 assert subprocess.check_output(["git", "show", "-s", "--format=%cn", "HEAD"],

@@ -238,9 +238,10 @@ jobs:
                   if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch" and os.environ.get("PIPELINE_CALL") != "true":
                       args += ["--release", "--consistency-base-ref", base]
                   elif os.environ.get("INITIAL_ROOT") == "true":
-                      args += ["--intent", "push"]
+                      args += ["--intent", "open_pr"]
                   else:
-                      args += ["--intent", "push", "--base-ref", base]
+                      # push は送信先の照合にログインした gh が要る。CI が見るのは送信後の commit。
+                      args += ["--intent", "open_pr", "--base-ref", base]
                   # -Iと固定scriptsだけの探索path。候補のsitecustomize/importは実行しない。
                   bootstrap = "import runpy,sys; p=sys.argv.pop(1); s=sys.argv.pop(1); sys.path.insert(0,p); sys.argv[0]=s; runpy.run_path(s,run_name='__main__')"
                   result = subprocess.run(
