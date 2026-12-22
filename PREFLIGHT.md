@@ -2,6 +2,8 @@
 
 # 公開準備レビュー記録
 
+> 2026-12-22 から、このリポジトリでは repo-preflight と AI Ratchet Gate を使っていません。以下は当時の記録です。
+
 repo-preflight の検査結果と、それに対する人間の判断を記録します。
 **この記録は「検査を通した」証拠であり、「安全である」ことの保証ではありません。**
 
@@ -39,15 +41,13 @@ workflowとイベントを分け、同じPRの古い実行だけを取り消す�
 
 ### 必須チェック
 
-必須チェックは `all-green` とし、通常のpreflight・package・Windows・資料同期の検査結果を確認する。
+必須チェックは `all-green`（`test.yml`）とし、共同執筆画面・package・Windows・資料同期の検査結果を確認する。
 `base-guard` ワークフローと専用の本人確認ジョブは廃止する。
 GitHubの必須チェック設定も同じ変更単位で `base-guard` を除き、厳密な最新baseの検査を維持する。
 
 ### CIのprivate identity設定と実行境界
 
 `repository-guarantees`は、private設定を読む`private-readiness`と、候補のwheel・ratchet・整合性検査を行う別jobへ分ける。private jobは候補内のPython、pip、package、Nodeコードを実行しない。上流repo-preflightを固定SHAで取得し、実HEADを照合してから隔離Pythonで起動する。対象もイベントのSHAでcheckoutし、base/headを検査間で固定する。
-
-repo-preflight の更新PRは、届いたままでは2つの検査で止まる。Dependabot が起動した CI には Actions の secrets が渡らないため `private-readiness` が止まり、`package.yaml` の版を上げる決まりのため `package-smoke` も止まる。中身を確かめてから、更新PRの枝に版上げと変更履歴のコミットを足す。人の push で動く CI には secrets が渡る（[GitHub Docs](https://docs.github.com/en/code-security/dependabot/troubleshooting-dependabot/troubleshooting-dependabot-on-github-actions)）。
 
 PRの名義検査は投稿者の実headを対象とし、GitHubが生成した一時merge commitを投稿者のコミットへ混ぜない。候補実行jobはイベントの合成merge SHAを検査し、検査済みの実headとbaseがその祖先であることを照合する。PRの合成merge作者を通すために名義policyを緩めない。下記のcommitter専用派生入力も、作者への流用は役割別検査で拒否する。
 
@@ -75,7 +75,7 @@ python -m pip install --no-index --require-hashes -r requirements-tools.txt
 python -m ai_ratchet_gate --repo .
 
 # 2) repo-preflight（上流 clone。検査ロジックはコピーしない）
-REPO_PREFLIGHT_SHA="$(sed -nE 's#^ +uses: nexus-ai-2045/repo-preflight/\.github/workflows/preflight-gate\.yml@([0-9a-f]{40})( .*)?$#\1#p' .github/workflows/preflight.yml)"
+REPO_PREFLIGHT_SHA="$(sed -n 's/^  REPO_PREFLIGHT_SHA: //p' .github/workflows/repository-guarantees.yml)"
 git clone --no-checkout https://github.com/nexus-ai-2045/repo-preflight.git /tmp/repo-preflight
 git -C /tmp/repo-preflight checkout --detach "$REPO_PREFLIGHT_SHA"
 test "$(git -C /tmp/repo-preflight rev-parse HEAD)" = "$REPO_PREFLIGHT_SHA"

@@ -24,8 +24,17 @@
 日付: 2026-12-22
 
 変更:
-- CIが使う repo-preflight の版を、`.github/workflows/preflight.yml` の `uses:` の1行にまとめる。4つの版に分かれていた共通ゲート・開発保証・テスト選択・整合設定が、同じ版を使う。更新はDependabotのPRで受け取る。
-- 名義の検査を、送信前（`push`）ではなくPRを開く時（`open_pr`）の検査として呼ぶ。新しい版の `push` はログインした `gh` を要し、CIでは全項目が合格でも止まるため。
+- repo-preflight と AI Ratchet Gate を外した（preflight / repository-guarantees workflow、hooks、整合性設定、baseline、`vendor/` の保全ソース、`requirements-tools.txt`、専用テスト）。private 名義の denylist 照合と tracked∧ignored の検査はなくなる。
+- 差分でテストを選ぶ仕組み（`.test-selection.json`、`scripts/run_selected_tests.py`）をやめ、Ubuntu で全テスト、Windows で installer のテストを毎回回す。必須チェックの `all-green` は `test.yml` から出す。
+
+検証:
+- `python -m pytest scripts/test_skill_integration.py tests -q`
+- `python -m pytest -q`
+- `python -m ruff check scripts tests`
+
+公開境界:
+- Note 投稿、予約投稿、SNS 共有、外部告知は未実行。
+- GitHub リリース作成、タグ作成、リポジトリ公開範囲変更は未実行。
 
 ## 0.3.36
 

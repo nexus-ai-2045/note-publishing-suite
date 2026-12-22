@@ -278,9 +278,7 @@ Noteログイン、常時接続、画像アップロードの完全自動化は�
 
 ## 詳しい制作・開発手順
 
-CIが使う `repo-preflight` の版は、`.github/workflows/preflight.yml` の `uses:` の1行だけに書きます。共通ゲート、開発保証、テスト選択、手元の確認手順は、どれもこの行の版を使います。新しい版が出ると、DependabotがこのSHAを上げるPRを作ります。
-
-テスト選択は、同じ版の `repo-preflight` にある選択処理を使います。対象と必要環境は本packageの `.test-selection.json` が所有し、`scripts/run_selected_tests.py --selector-script <selector>/scripts/local_check.py --base-ref origin/main` をCI・手元の共通入口にします。変更と依存周辺を選び、不明な対応関係は停止します。文書metadataと、実際に処理が読み取る契約資料を分け、未知のNode test等を既存検査だけで済ませません。空planから全件pytestを起動しません。 `package.yaml` は、比較元と現版の有効なrootの版数行が各1件で、その行以外のbytesが一致する場合だけ、既存のpackage契約検査へ対応付けます。元policyは変更せず、評価済みの一時policyと元資料のhashをreceiptへ記録し、実行前の差替えは停止します。他fieldの変更は自動解析を維持します。
+CI（`.github/workflows/test.yml`）は、PRと `main` への push で、全テストを Ubuntu、installer のテストを Windows で実行します。必須チェックの `all-green` は、全ジョブが成功した時だけ成功します。手元でも `python -m pytest -q` で同じテストを回します。
 
 [対話を続けながら骨組みと全文を育てる](docs/collaborative-writing.md)では、テーマごとの対話、複数記事、ローカルの全文編集画面、AI候補の選択反映、保存・取消し・再開を扱います。既存の外部workspaceと採否履歴を使い、公開操作は行いません。
 
