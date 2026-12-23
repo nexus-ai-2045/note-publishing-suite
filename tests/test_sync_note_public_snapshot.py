@@ -11,8 +11,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
+import subprocess
 import sys
+import urllib.error
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -649,3 +652,93 @@ def test_explicit_workspace_allows_independent_ledger_for_write(tmp_path, monkey
 
     assert output.is_file()
     assert json.loads(ledger.read_text(encoding="utf-8"))[0]["archive_path"] == "content/published/article-b.md"
+
+
+def _page(*rows: str) -> str:
+    data = "".join(rows)
+    half = len(data) // 2
+    return "".join(f"<script>self.__next_f.push([1,{json.dumps(part)}])</script>" for part in (data[:half], data[half:]))
+
+
+def _response(address: str, page: str):
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def geturl(self):
+            return address
+
+        def read(self):
+            return page.encode("utf-8")
+    return Response()
+
+
+def test_article_data_restores_long_body_and_ignores_other_articles():
+    body = "<p>1行目\n2行目</p>"
+    item = {"key": "n222222222222", "status": "published", "name": "$$100の話", "body": "$1b", "eyecatch": None}
+    other = {"key": "n111111111111", "status": "published", "name": "別の記事", "body": "x"}
+    page = _page(f"1b:T{len(body.encode('utf-8')):x},{body}", '1:"$Sreact.fragment"\n',
+                 "2:" + json.dumps(["$", "div", None, {"notes": [other], "note": item}], ensure_ascii=False) + "\n")
+
+    assert sync.article_data(page, "n222222222222") == {**item, "name": "$100の話", "body": body}
+    with pytest.raises(ValueError, match="記事の項目"):
+        sync.article_data(page, "n333333333333")
+    with pytest.raises(ValueError, match="記事の項目"):
+        sync.article_data("<html>確認画面</html>", "n222222222222")
+
+
+def test_fetch_published_note_reads_the_article_page_once(monkeypatch):
+    address = "https://note.com/example/n/n222222222222"
+    page = _page("2:" + json.dumps({"note": {"key": "n222222222222", "status": "published", "name": "公開版",
+                                             "body": "<p>本文</p>"}}, ensure_ascii=False) + "\n")
+    seen = []
+
+    def answer(request, timeout):
+        seen.append(request.full_url)
+        return _response(address, page)
+
+    monkeypatch.setattr(sync.urllib.request, "urlopen", answer)
+    assert sync.fetch_published_note(address + "/?from=x") == {"title": "公開版", "body": "本文"}
+    assert seen == [address]
+
+    monkeypatch.setattr(sync.urllib.request, "urlopen", lambda *_, **__: _response("https://note.com/login", page))
+    with pytest.raises(ValueError, match="別のページ"):
+        sync.fetch_published_data(address)
+
+
+def test_fetch_published_data_does_not_retry_when_refused(monkeypatch):
+    seen = []
+
+    def refuse(request, timeout):
+        seen.append(request.full_url)
+        raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", None, None)
+
+    monkeypatch.setattr(sync.urllib.request, "urlopen", refuse)
+    with pytest.raises(urllib.error.HTTPError):
+        sync.fetch_published_data("https://note.com/example/n/n222222222222")
+    assert len(seen) == 1
+
+
+# noteの robots.txt が自動の読み込みを断っている入口（2026-12-23 に確認）
+REFUSED = re.compile(r"https?://(?:www\.)?note\.com/(?:(?:api|embed|intent|preview|pdf|wrap_up)(?![\w-])|(?:search|login|signup)(?![\w/-])"
+                     r"|m/[^/\s]+/archive|[^\s\"'`?]+/(?:archives|followers|followings|likes|magazines|menu|message|comments|terms)(?![\w-]))")
+
+
+def test_no_program_reads_what_robots_txt_refuses():
+    """断られた入口を使うプログラムが入ったら落ちる。公開記事は fetch_published_data で読む。"""
+    for address in ("https://note.com/api", "https://note.com/api/v3/notes/{key}", "https://note.com/search?q=AI",
+                    "https://note.com/example/followers", "https://note.com/{user}/n/{key}/likes"):
+        assert REFUSED.search(address), address
+    for address in ("https://note.com/example/all", "https://note.com/example/n/n222222222222", "https://note.com/tag/AI?mode=new",
+                    "https://note.com/dashboard", "https://note.com/example/m/m222222222222"):
+        assert not REFUSED.search(address), address
+    names = subprocess.run(["git", "ls-files", "-z", "*.py", "*.js", "*.mjs", "*.ts", "*.tsx", "*.sh", "*.ps1"], cwd=ROOT,
+                           capture_output=True, text=True, encoding="utf-8", check=True).stdout.split("\0")
+    programs = [ROOT / name for name in names if name and not re.search(r"(^|/)tests?/|^imported/", name)]  # imported/ は前の版の控え
+    assert ROOT / "scripts/sync_note_public_snapshot.py" in programs
+    refused = {path.relative_to(ROOT).as_posix(): found[0] for path in programs
+               if path.is_file() and (found := REFUSED.search(path.read_text(encoding="utf-8", errors="replace")))}
+    assert not refused
