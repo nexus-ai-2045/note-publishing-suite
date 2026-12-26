@@ -64,11 +64,11 @@ python3 scripts/skill_pointer_check.py --installed-root "$nps_smoke_dir/skills" 
 - NoteエディタのUI操作は、対象記事と操作面を固定し、失敗時の無断fallbackを行いません。
 - 生成物の差分は自動commitせず、検査結果として人間レビューへ戻します。
 
-## 開発保証ゲート（repo-preflight / ai-ratchet-gate）
+## CI
 
-検査ロジックは本リポジトリへコピーせず、上流を直接呼びます。手順と契約は
-[`PREFLIGHT.md`](PREFLIGHT.md) を参照してください。GitHub Actions の
-`repository-guarantees` は `test.yml` から毎回再利用し、`package-smoke` の成功前提とします。通常テストからの呼出しと、単独の全体release検査の詳細は上記の正本に従います。
+GitHub Actions の `test.yml` が、PRと `main` への push で全テスト（Ubuntu の `python -m pytest -q`。Windows は installer のテスト）、
+公開package verifier、共同執筆画面の検査、資料同期の検査（PRのみ）を実行します。
+必須チェックの `all-green` は、これらが全部成功した時だけ成功します。
 マージは人が行います。
 
 ## プルリクエスト

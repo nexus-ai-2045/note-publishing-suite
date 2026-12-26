@@ -66,7 +66,7 @@ Codex 単体、または Claude Code 単体でも、着想からローカル完�
 ### 保つ: 契約と安全境界の基準線
 
 目的: 現在のパッケージを安定させ、公開レビューに必要な最小契約を保つ。
-repo-preflight（shadow）、Guarantee Ratchet、FDE 軸分割は継続再利用する。
+Guarantee Ratchet、FDE 軸分割は継続再利用する。
 
 成果物:
 

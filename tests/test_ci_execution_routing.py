@@ -1,6 +1,7 @@
 """実Git差分でUI検査の省略範囲と必須jobの継続を確かめる。"""
 from pathlib import Path
 import os
+import re
 import subprocess
 import sys
 import textwrap
@@ -93,7 +94,7 @@ def test_unknown_base_and_explicit_full_checks_do_not_skip(candidate, base, even
 
 def test_required_job_resolves_and_only_ui_work_is_conditional():
     text = WORKFLOW.read_text(encoding="utf-8")
-    ui = text.split("  writing-ui:\n", 1)[1].split("  repository-guarantees:\n", 1)[0]
+    ui = text.split("  writing-ui:\n", 1)[1].split("  package-smoke:\n", 1)[0]
     assert "\n    if:" not in ui
     assert "fetch-depth: 0" in ui
     for step in ("Node.jsを準備", "固定した依存を導入", "原文保持とAPI接続の試験", "型検査と画面build"):
@@ -111,23 +112,30 @@ def test_verifier_keeps_hosted_checks_without_repeating_same_cli():
                    "japanese_closeout_language_check.py", "note_image_upload_boundary_check.py"):
         assert f"python3 scripts/{script}" in verifier
         assert f"run: python scripts/{script}" not in package
-    assert "python scripts/run_selected_tests.py --selector-script" in package
-    assert "python -m pytest scripts/test_skill_integration.py tests -q" not in package
-    assert "needs: repository-guarantees" in package
+    assert "run: python -m pytest -q\n" in package
     assert "scripts\\verify_public_package.ps1" in text
 
 
-@pytest.mark.parametrize("workflow,event", [
-    ("test.yml", "pull_request"), ("preflight.yml", "pull_request"),
-])
-def test_stale_run_groups_cannot_cancel_another_workflow_or_event(workflow, event):
-    text = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
+def test_stale_run_groups_cannot_cancel_another_workflow_or_event():
+    event = "pull_request"
+    text = WORKFLOW.read_text(encoding="utf-8")
     group = "${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}"
     assert f"  group: {group}-" in text
     assert "&& 'latest' || format('{0}-{1}', github.run_id, github.run_attempt) }}" in text
     assert f"github.event_name == '{event}'" in text
     assert "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n" in text
     assert "github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')" not in text
+
+
+def test_all_green_waits_for_every_job():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    jobs = re.findall(r"(?m)^  ([a-z][a-z-]*):\n", text.split("\njobs:\n", 1)[1])
+    gate = text.split("  all-green:\n", 1)[1]
+    needs = gate.split("    needs: [", 1)[1].split("]", 1)[0].split(", ")
+    assert "    if: always()\n" in gate
+    assert sorted(needs) == sorted(job for job in jobs if job != "all-green")
+    for job in needs:
+        assert f"needs.{job}.result" in gate
 
 
 def test_later_docs_push_does_not_cover_an_earlier_ui_push(candidate):
@@ -146,3 +154,14 @@ def test_later_docs_push_does_not_cover_an_earlier_ui_push(candidate):
     group_line = next(line for line in text.splitlines() if line.startswith("  group:"))
     assert "github.event_name == 'push'" not in group_line
     assert "github.run_id, github.run_attempt" in group_line
+
+
+def test_every_darwin_only_test_file_runs_in_the_macos_job():
+    """Ubuntuで必ずskipされる試験が、どのCIでも動かないまま残るのを防ぐ。"""
+    macos = WORKFLOW.read_text(encoding="utf-8").split("  macos-smoke:\n", 1)[1].split("\n  docs-sync:\n", 1)[0]
+    assert "runs-on: macos-latest\n" in macos and "\n    if:" not in macos
+    marker = re.compile(r"skipif\(\s*sys\.platform != ['\"]darwin")
+    files = [p.name for p in (ROOT / "tests").glob("test_*.py") if marker.search(p.read_text(encoding="utf-8"))]
+    assert files
+    for name in files:
+        assert f"tests/{name}" in macos, name

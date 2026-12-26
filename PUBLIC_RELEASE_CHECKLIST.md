@@ -31,18 +31,14 @@ Note Publishing Suite を公開 GitHub リポジトリにプッシュする前�
 
 ## 検証
 
-CIと手元は `.test-selection.json` と共通repo-preflight selectorの固定版を使う。
-変更テスト、逆依存、ファイル参照とpolicyで指定した周辺を選び、未知の変更は停止する。
-`--plan-only` は計画確認だけで、テスト成功を意味しない。空選択ではpytestを起動しない。
-selectorのcheckoutとreceiptは対象repoの外に置き、未追跡ファイルとして差分へ混ぜない。
-Windows installerが選ばれた場合は、native Windowsで同じコマンドに `--environment windows` を付けて実行し、
-pointer検査とPowerShell版public package verifierも実行する。Linuxの成功で代替しない。
-共同執筆画面は既存のwriting-impact、package/pointer/version、docs-sync、名義・秘密情報・ratchetの保証は別に維持する。
-
+CIと手元は全テストを回す（`python -m pytest -q`）。対象は `pytest.ini` が持つ。
+CIは同じコマンドを Ubuntu で、installer のテストを Windows で実行し、pointer検査と各OSの public package verifier も実行する。
+片方のOSの成功で他方を代替しない。
+共同執筆画面は既存のwriting-impact、package/pointer/version、docs-sync、名義・秘密情報の保証は別に維持する。
 
 ```powershell
 sh scripts/verify_public_package.sh
-python scripts/run_selected_tests.py --selector-script <repo-preflight-checkout>/scripts/local_check.py --base-ref <base-ref> --receipt <workspace-output.json>
+python -m pytest -q
 python -m pytest tests/test_review_draft_cli.py -q
 python scripts/engagement_tracker.py report --ledger-dir data --json
 python scripts/note_image_upload_boundary_check.py --json
@@ -67,6 +63,6 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/verify_public_package.ps1
 
 ## 初回導入と検査経路の更新
 
-初回設定は既存のworkspace契約で案内し、実記事の保存先はsettings読戻しのstorageから解決する。packageの利用許諾はLICENSEのMIT。repo-preflightとratchetは既存test workflowの前提jobで毎回実行する。検査結果・本人による初回UAT・公開許可は別に判定する。
+初回設定は既存のworkspace契約で案内し、実記事の保存先はsettings読戻しのstorageから解決する。packageの利用許諾はLICENSEのMIT。全テストは既存test workflowで毎回実行する。検査結果・本人による初回UAT・公開許可は別に判定する。
 
 上記reportの `data` はpackage同梱サンプルの検査用です。実記事は採用した外部台帳先を `--ledger-dir` へ渡し、サンプル件数を本人の実績へ読み替えません。
