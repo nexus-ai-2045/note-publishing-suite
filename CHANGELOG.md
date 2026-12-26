@@ -19,13 +19,13 @@
 - `python -m pytest tests/test_note_publication_lifecycle.py tests/test_note_work_packet_check.py tests/test_publication_lifecycle_workflow.py tests/test_note_workflow_gate.py -q`
 - 実観測の真正性、外部操作の成功、他端末での稼働はローカルJSONの検査だけでは保証しない。公開・配布は別承認。
 
-## 0.3.37
+## 0.3.39
 
-日付: 2026-12-22
+日付: 2026-12-27
 
 変更:
 - repo-preflight と AI Ratchet Gate を外した（preflight / repository-guarantees workflow、hooks、整合性設定、baseline、`vendor/` の保全ソース、`requirements-tools.txt`、専用テスト）。private 名義の denylist 照合と tracked∧ignored の検査はなくなる。
-- 差分でテストを選ぶ仕組み（`.test-selection.json`、`scripts/run_selected_tests.py`）をやめ、Ubuntu で全テスト、Windows で installer のテストを毎回回す。必須チェックの `all-green` は `test.yml` から出す。
+- 差分でテストを選ぶ仕組み（`.test-selection.json`、`scripts/run_selected_tests.py`）をやめ、Ubuntu で全テスト、Windows で installer のテスト、macOS でクリップボードの権限と installer のテストを毎回回す。macOS 専用の試験は、これまでどのCIでも動いていなかった。必須チェックの `all-green` は `test.yml` から出す。
 
 検証:
 - `python -m pytest scripts/test_skill_integration.py tests -q`
@@ -35,6 +35,34 @@
 公開境界:
 - Note 投稿、予約投稿、SNS 共有、外部告知は未実行。
 - GitHub リリース作成、タグ作成、リポジトリ公開範囲変更は未実行。
+
+## 0.3.38
+
+日付: 2026-12-23
+
+変更:
+- 公開本文の写し取り（`sync_note_public_snapshot.py`）と更新後の照合（`verify_published_update.py`）は、noteの `robots.txt` が自動の読み込みを断っている `/api/` を使わず、公開記事のページを1回だけ読む。照合結果の `source` は `live_public_note_page` になる。
+- `fetch_note_body.js` は、記事のページ自身が呼ぶ `/api/` も止める。
+- 断られた入口を呼ぶプログラムが入ったら落ちる試験を追加。
+- `.test-selection.json` で、上の道具と試験の変更を全テストへ対応付ける。対応する試験が決まらず、試験の前に止まっていたため。
+
+検証:
+- `python -m pytest -q`: 2749件成功、20件省略。
+
+公開境界:
+- Note 投稿、予約投稿、SNS 共有、外部告知は未実行。
+- GitHub リリース作成、タグ作成、リポジトリ公開範囲変更は未実行。
+
+## 0.3.37
+
+日付: 2026-12-23
+
+変更:
+- CIの非公開側の名義検査で、公開名簿にある `[bot]` の名義（Dependabotなど）も認める。人の名義は足さない。
+- `.test-selection.json` で、`writing-app/` と `imported/` の変更を全テストへ対応付ける。対応する試験が決まらず、試験の前に止まっていたため。
+
+検証:
+- `python -m pytest -q`: 2740件成功、25件省略。
 
 ## 0.3.36
 

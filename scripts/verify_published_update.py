@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""公開済みNote記事の更新結果を、公開APIの現在値で読み取り照合する。"""
+"""公開済みNote記事の更新結果を、公開ページの現在値で読み取り照合する。"""
 
 from __future__ import annotations
 
@@ -103,13 +103,13 @@ def verify(data: dict, *, url: str, expected_title: str, expected_eyecatch_url: 
     passed = passed and all(checks["contains_phrases"].values()) and all(checks["absent_phrases"].values())
     return {
         "overall": "ok" if passed else "blocked",
-        "source": "live_public_note_api",
+        "source": "live_public_note_page",
         "url": url,
         "note_id": note_id,
         "title": data.get("name"),
         "eyecatch_url": data.get("eyecatch"),
         "eyecatch_asset_identity": observed_asset,
-        "published_at": data.get("publish_at"),
+        "published_at": data.get("publishAt"),
         "verified_at": datetime.now(timezone.utc).isoformat(),
         "body_sha256": hashlib.sha256(body.encode("utf-8")).hexdigest() if body else None,
         "checks": checks,

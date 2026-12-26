@@ -20,6 +20,8 @@ from pathlib import Path
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_LEDGER_REL = Path("data") / "published_notes.json"
 TRANSACTION_SUFFIX = ".snapshot-transaction.json"
+_PAGE_DATA = re.compile(r'self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)')
+_PAGE_ROW = re.compile(rb"([0-9a-f]+):(?:T([0-9a-f]+),)?")
 
 
 class AtomicReplaceDurabilityError(OSError):
@@ -397,19 +399,54 @@ def ensure_ledger_row(ledger_path: Path, note_id: str) -> None:
     _require_single_row(json.loads(ledger_path.read_text(encoding="utf-8")), note_id, ledger_path)
 
 
+def article_data(page: str, note_id: str) -> dict:
+    """公開記事のページに入っているデータから、その記事の項目を取り出す。長い文は別の行にあるので、元の場所へ戻す。"""
+    raw = "".join(json.loads(text) for text in _PAGE_DATA.findall(page)).encode("utf-8")
+    pending: list = []
+    texts: dict[str, str] = {}
+    position = 0
+    while position < len(raw):
+        head = _PAGE_ROW.match(raw, position)
+        if head and head[2]:  # 長さの付いた文
+            end = head.end() + int(head[2], 16)
+            texts["$" + head[1].decode()] = raw[head.end():end].decode("utf-8")
+            position = end
+            continue
+        end = raw.find(b"\n", position)
+        end = len(raw) if end < 0 else end
+        if head and raw[head.end():head.end() + 1] in (b"[", b"{"):
+            pending.append(json.loads(raw[head.end():end]))
+        position = end + 1
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            if value.get("key") == note_id and {"status", "name", "body"} <= value.keys():
+                # 「$」で始まる文は「$$」と書かれている
+                return {key: texts.get(item, item[1:] if item.startswith("$$") else item)
+                        if isinstance(item, str) else item for key, item in value.items()}
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+    raise ValueError("公開ページから記事の項目を取り出せません")
+
+
 def fetch_published_data(url: str) -> dict:
-    """公開APIの生 data を返す。更新後照合など呼び出し側が状態を判定する。"""
-    request = urllib.request.Request(
-        f"https://note.com/api/v3/notes/{extract_note_id(url)}",
-        headers={"Accept": "application/json", "User-Agent": "note-public-snapshot/1"},
-    )
+    """公開記事のページを1回読み、記事の項目を返す。更新後照合など呼び出し側が状態を判定する。
+
+    noteの robots.txt は、自動で読むプログラムに /api/ を使わないよう求めている。断られた時は読み直さない。
+    """
+    note_id = extract_note_id(url)
+    address = f"https://note.com{urlparse(url).path.rstrip('/')}"
+    request = urllib.request.Request(address, headers={"User-Agent": "note-public-snapshot/1"})
     with urllib.request.urlopen(request, timeout=20) as response:
-        payload = json.load(response)
-    return payload["data"]
+        if response.geturl() != address:
+            raise ValueError("公開記事とは別のページへ移されました")
+        page = response.read().decode("utf-8")
+    return article_data(page, note_id)
 
 
 def extract_published_text(data: dict) -> str:
-    """公開API data から本文テキストを取り出す。"""
+    """公開記事の項目から本文テキストを取り出す。"""
     if data.get("status") != "published":
         raise ValueError("note記事がpublishedではありません")
     body = str(data.get("body") or "")
@@ -441,7 +478,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--url", required=True)
     parser.add_argument(
         "--title",
-        help="互換用の期待タイトル。保存値は note 公開APIのタイトルを正本とする",
+        help="互換用の期待タイトル。保存値は note の公開ページのタイトルを正本とする",
     )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--source-draft", required=True)
