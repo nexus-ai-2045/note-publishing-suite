@@ -176,6 +176,35 @@ jobs:
         shell: pwsh
         run: .\scripts\verify_public_package.ps1
 
+  # クリップボードの権限検査は macOS でしか動かず、ほかのOSでは必ず skip される。
+  macos-smoke:
+    name: macos-smoke
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: nps
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: nps
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+
+      - name: Install test dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Run macOS clipboard and installer tests
+        run: python -m pytest tests/test_clipboard_bridge.py tests/test_skill_pointer_check.py -q
+
+      - name: Run macOS clean-machine public package verifier
+        run: sh scripts/verify_public_package.sh
+
   docs-sync:
     name: docs-sync
     # PR 専用。push/dispatch では不要で、並列キャンセルの誤 fail を避ける。
@@ -235,11 +264,12 @@ jobs:
   # docs-sync は PR 専用なので、PR 以外では skipped を正常として扱う。
   all-green:
     if: always()
-    needs: [writing-ui, package-smoke, windows-installer-smoke, docs-sync]
+    needs: [writing-ui, package-smoke, windows-installer-smoke, macos-smoke, docs-sync]
     runs-on: ubuntu-latest
     steps:
       - run: |
           test "${{ needs.writing-ui.result }}" = success
           test "${{ needs.package-smoke.result }}" = success
           test "${{ needs.windows-installer-smoke.result }}" = success
+          test "${{ needs.macos-smoke.result }}" = success
           test "${{ needs.docs-sync.result }}" = "${{ github.event_name == 'pull_request' && 'success' || 'skipped' }}"

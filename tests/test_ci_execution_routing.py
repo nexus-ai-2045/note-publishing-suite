@@ -154,3 +154,14 @@ def test_later_docs_push_does_not_cover_an_earlier_ui_push(candidate):
     group_line = next(line for line in text.splitlines() if line.startswith("  group:"))
     assert "github.event_name == 'push'" not in group_line
     assert "github.run_id, github.run_attempt" in group_line
+
+
+def test_every_darwin_only_test_file_runs_in_the_macos_job():
+    """Ubuntuで必ずskipされる試験が、どのCIでも動かないまま残るのを防ぐ。"""
+    macos = WORKFLOW.read_text(encoding="utf-8").split("  macos-smoke:\n", 1)[1].split("\n  docs-sync:\n", 1)[0]
+    assert "runs-on: macos-latest\n" in macos and "\n    if:" not in macos
+    marker = re.compile(r"skipif\(\s*sys\.platform != ['\"]darwin")
+    files = [p.name for p in (ROOT / "tests").glob("test_*.py") if marker.search(p.read_text(encoding="utf-8"))]
+    assert files
+    for name in files:
+        assert f"tests/{name}" in macos, name
