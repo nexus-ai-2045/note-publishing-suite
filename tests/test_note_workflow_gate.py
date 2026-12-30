@@ -491,6 +491,34 @@ def test_feedback_readback_not_self_attested(packet):
     assert gate.check_packet(packet, "edit", "current")["status"] == "blocked"
 
 
+def test_review_order_and_dependencies_match_checker(packet):
+    rows = gate.list_gates(packet, "current", settings_path=Path(packet["draft"]).parent / "workspace-settings.json")["gates"]
+    assert [row["stage"] for row in rows] == ["research", "edit", "layout", "settings", "publish"]
+    packet["edit_plan"]["toc"] = True
+    rows = gate.list_gates(packet, "current", settings_path=Path(packet["draft"]).parent / "workspace-settings.json")["gates"]
+    assert [row["stage"] for row in rows] == ["research", "layout", "edit", "settings", "publish"]
+    edit = next(row for row in rows if row["stage"] == "edit")
+    assert edit["required_prior_approvals"] == ["layout"]
+    assert edit["unmet_prior_approvals"] == ["layout"]
+    assert edit["next_action_kind"] == "dependency"
+    old_edit_subject = edit["subject_sha256"]
+    approve(packet, "layout")
+    edit = next(row for row in gate.list_gates(packet, "current", settings_path=Path(packet["draft"]).parent / "workspace-settings.json")["gates"] if row["stage"] == "edit")
+    assert edit["unmet_prior_approvals"] == []
+    assert edit["next_action_kind"] == "review"
+    assert edit["subject_sha256"] == old_edit_subject
+    assert approve(packet, "edit")["status"] == "approved"
+
+
+def test_review_action_waits_for_machine_checks(packet):
+    packet["feedback_readback"] = {}
+    row = next(row for row in gate.list_gates(packet, "current", settings_path=Path(packet["draft"]).parent / "workspace-settings.json")["gates"] if row["stage"] == "research")
+    assert row["approval_status"] == "pending"
+    assert row["next_action_kind"] == "check"
+    assert any("feedback" in reason for reason in row["machine_reasons"])
+    assert "確認カード" not in row["next_action"]
+
+
 def test_gate_list_current_approval_does_not_reask(packet):
     approve(packet, "settings")
     rows = {r["stage"]: r for r in gate.list_gates(packet, "current", settings_path=Path(packet["draft"]).parent / "workspace-settings.json")["gates"]}
@@ -988,6 +1016,51 @@ def test_gate_inventory_exposes_links_cards_embeds_and_tag_design(packet):
     settings = next(row for row in result["gates"] if row["stage"] == "settings")
     assert next(row for row in layout["review_items"] if row["key"] == "hyperlinks")["status"] == "missing"
     assert settings["tag_review"]["status"] == "missing"
+
+def test_gate_inventory_next_actions_follow_parent_gate(packet, tmp_path):
+    settings_path = tmp_path / "workspace-settings.json"
+
+    def rows():
+        return {row["stage"]: row for row in gate.list_gates(
+            packet, "current", settings_path=settings_path)["gates"]}
+
+    current = rows()
+    assert current["layout"]["next_action_kind"] == "review"
+    assert current["settings"]["next_action_kind"] == "dependency"
+    assert current["settings"]["tag_review"]["next_action"] == current["settings"]["next_action"]
+
+    approve(packet, "layout")
+    current = rows()
+    assert current["layout"]["next_action_kind"] == "continue"
+    assert all(item["next_action"] == current["layout"]["next_action"]
+               for item in current["layout"]["review_items"])
+    assert current["settings"]["next_action_kind"] == "review"
+    assert "候補の採否" in current["settings"]["tag_review"]["next_action"]
+
+    approve(packet, "settings")
+    current = rows()
+    assert current["settings"]["next_action_kind"] == "continue"
+    assert current["settings"]["tag_review"]["next_action"] == current["settings"]["next_action"]
+
+    packet["layout"].pop("hyperlinks")
+    packet.pop("tag_design")
+    current = rows()
+    for stage in ("layout", "settings"):
+        assert current[stage]["next_action_kind"] == "check"
+    assert all(item["next_action"] == current["layout"]["next_action"]
+               for item in current["layout"]["review_items"])
+    assert current["settings"]["tag_review"]["next_action"] == current["settings"]["next_action"]
+
+
+@pytest.mark.parametrize("raw", [None, "{", '{"duplicate":1,"duplicate":2}'])
+def test_gate_inventory_invalid_packet_keeps_machine_reasons_in_sync(tmp_path, raw):
+    path = tmp_path / "review.json"
+    if raw is not None:
+        path.write_text(raw)
+    result = gate.load_and_list(path, "current")
+    for row in result["gates"]:
+        assert row["next_action_kind"] == "check"
+        assert row["reasons"] == row["machine_reasons"] == ["packet JSONが存在しないか不正です"]
 
 
 @pytest.mark.parametrize('stage', ['settings', 'publish'])

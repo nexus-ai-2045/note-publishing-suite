@@ -19,6 +19,23 @@
 - `python -m pytest tests/test_note_publication_lifecycle.py tests/test_note_work_packet_check.py tests/test_publication_lifecycle_workflow.py tests/test_note_workflow_gate.py -q`
 - 実観測の真正性、外部操作の成功、他端末での稼働はローカルJSONの検査だけでは保証しない。公開・配布は別承認。
 
+## 0.3.40
+
+日付: 2026-12-30
+
+変更:
+- 素材・意図・構成から最終公開確認までの制作順をREADME・図・契約・スキルへ明記し、既存5承認IDを依存順に案内する。
+- 機械検査・先行承認・本人確認・次工程を分離し、一覧の詳細項目と不正JSON診断にも一貫して反映する。既存receipt・公開条件は維持する。
+
+検証:
+- `python -m pytest scripts/test_skill_integration.py tests -q`（全体回帰は別途実施予定・本変更の対象検証とは区別）
+- `python -m pytest tests/test_note_workflow_gate.py -q（対象回帰）`
+- `docs-sync、バージョン検査、ruff（ローカル判定）`
+
+公開境界:
+- Note 投稿、予約投稿、SNS 共有、外部告知は未実行。
+- GitHub リリース作成、タグ作成、リポジトリ公開範囲変更は未実行。
+
 ## 0.3.39
 
 日付: 2026-12-27

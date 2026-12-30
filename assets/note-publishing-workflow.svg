@@ -1,60 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 430" role="img" aria-labelledby="title desc">
-  <title id="title">Note Publishing Suite の基本ワークフロー</title>
-  <desc id="desc">素材からNote下書き保存までは自動化し、公開直前で停止して人が判断する流れ</desc>
+  <title id="title">Note Publishing Suite の制作工程</title>
+  <desc id="desc">素材・意図・構成から調査、執筆、本文確認、公開素材と設定、最終公開確認へ。人が必要な判断を行い、機械は証拠と版を検査する。公開直前で停止。</desc>
   <rect width="1600" height="430" rx="24" fill="#f6f8fa"/>
-
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans JP', sans-serif">
-    <text x="64" y="72" fill="#57606a" font-size="20" font-weight="600" letter-spacing="2">DRAFT WORKFLOW</text>
-    <text x="64" y="118" fill="#1f2328" font-size="30" font-weight="700">下書きを整え、公開直前で止まる。</text>
-
-    <path d="M160 248H1328" fill="none" stroke="#8c959f" stroke-width="4"/>
-
-    <g text-anchor="middle">
-      <g transform="translate(140 248)">
-        <circle r="52" fill="#ffffff" stroke="#1f2328" stroke-width="3"/>
-        <text y="-5" fill="#57606a" font-size="16" font-weight="700">01</text>
-        <text y="24" fill="#1f2328" font-size="22" font-weight="700">素材</text>
-      </g>
-      <g transform="translate(380 248)">
-        <circle r="52" fill="#ffffff" stroke="#1f2328" stroke-width="3"/>
-        <text y="-5" fill="#57606a" font-size="16" font-weight="700">02</text>
-        <text y="24" fill="#1f2328" font-size="22" font-weight="700">記事候補</text>
-      </g>
-      <g transform="translate(620 248)">
-        <circle r="52" fill="#ffffff" stroke="#1f2328" stroke-width="3"/>
-        <text y="-5" fill="#57606a" font-size="16" font-weight="700">03</text>
-        <text y="24" fill="#1f2328" font-size="22" font-weight="700">下書き</text>
-      </g>
-      <g transform="translate(860 248)">
-        <circle r="52" fill="#ffffff" stroke="#1f2328" stroke-width="3"/>
-        <text y="-5" fill="#57606a" font-size="16" font-weight="700">04</text>
-        <text y="24" fill="#1f2328" font-size="22" font-weight="700">QA</text>
-      </g>
-      <g transform="translate(1100 248)">
-        <circle r="58" fill="#1f2328"/>
-        <text y="-7" fill="#b6bec9" font-size="16" font-weight="700">05</text>
-        <text y="22" fill="#ffffff" font-size="20" font-weight="700">Note下書き</text>
-      </g>
+    <text x="48" y="63" fill="#1f2328" font-size="32" font-weight="700">素材から公開直前まで</text>
+    <text x="48" y="105" fill="#57606a" font-size="22">意図・構成・本文・公開条件は人が判断。機械検査は各工程で自動。</text>
+    <g fill="none" stroke="#8c959f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M260 230h48m-12-10 12 10-12 10M510 230h48m-12-10 12 10-12 10M760 230h48m-12-10 12 10-12 10M1010 230h48m-12-10 12 10-12 10M1260 230h48m-12-10 12 10-12 10"/>
     </g>
-
-    <g fill="#1f2328">
-      <path d="m261 236 16 12-16 12v-8h-34v-8h34z"/>
-      <path d="m501 236 16 12-16 12v-8h-34v-8h34z"/>
-      <path d="m741 236 16 12-16 12v-8h-34v-8h34z"/>
-      <path d="m981 236 16 12-16 12v-8h-34v-8h34z"/>
+    <g text-anchor="middle" font-weight="700" font-size="26" fill="#1f2328">
+      <g transform="translate(48 160)"><rect width="212" height="140" rx="18" fill="#fff" stroke="#1f2328" stroke-width="2"/><text x="106" y="58">素材・意図</text><text x="106" y="94">・構成</text></g>
+      <g transform="translate(310 160)"><rect width="200" height="140" rx="18" fill="#fff" stroke="#8c959f" stroke-width="2"/><text x="100" y="79">調査</text></g>
+      <g transform="translate(560 160)"><rect width="200" height="140" rx="18" fill="#fff" stroke="#8c959f" stroke-width="2"/><text x="100" y="79">執筆</text></g>
+      <g transform="translate(810 160)"><rect width="200" height="140" rx="18" fill="#fff" stroke="#1f2328" stroke-width="2"/><text x="100" y="79">本文確認</text></g>
+      <g transform="translate(1060 160)"><rect width="200" height="140" rx="18" fill="#fff" stroke="#1f2328" stroke-width="2"/><text x="100" y="58">公開素材</text><text x="100" y="94">・設定</text></g>
+      <g transform="translate(1310 160)"><rect width="242" height="140" rx="18" fill="#fff" stroke="#cf222e" stroke-width="4"/><text x="121" y="58" fill="#cf222e">最終公開</text><text x="121" y="94" fill="#cf222e">確認</text></g>
     </g>
-
-    <line x1="1286" y1="164" x2="1286" y2="338" stroke="#cf222e" stroke-width="6"/>
-    <rect x="1210" y="130" width="152" height="42" rx="21" fill="#cf222e"/>
-    <text x="1286" y="158" fill="#ffffff" font-size="17" font-weight="800" text-anchor="middle" letter-spacing="1">HUMAN REVIEW</text>
-
-    <g transform="translate(1430 248)" text-anchor="middle">
-      <circle r="52" fill="#ffffff" stroke="#8c959f" stroke-width="3" stroke-dasharray="8 8"/>
-      <text y="8" fill="#57606a" font-size="22" font-weight="700">公開</text>
-    </g>
-    <path d="M1330 248h42" fill="none" stroke="#8c959f" stroke-width="4" stroke-dasharray="8 8"/>
-
-    <text x="1286" y="376" fill="#cf222e" font-size="22" font-weight="800" text-anchor="middle">ここで停止</text>
-    <text x="1430" y="376" fill="#57606a" font-size="18" font-weight="600" text-anchor="middle">人が判断</text>
+    <text x="1431" y="354" text-anchor="middle" fill="#cf222e" font-size="25" font-weight="800">ここで停止</text>
+    <text x="1431" y="388" text-anchor="middle" fill="#57606a" font-size="20">公開は本人の判断</text>
   </g>
 </svg>
