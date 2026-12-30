@@ -26,7 +26,42 @@ remember_input_path = _FEEDBACK_MODULE.remember_input_path
 
 SCHEMA = "note-workflow-review/v1"
 ROUTES = {"direct_draft", "source_article", "collaborative"}
-STAGES = {"edit", "research", "layout", "settings", "publish"}
+# This is approval-review order, not a pre-draft authoring workflow.  The
+# existing receipt IDs and subject combinations remain unchanged.
+REVIEW_ORDER = ("research", "edit", "layout", "settings", "publish")
+STAGES = set(REVIEW_ORDER)
+
+
+def edit_requires_layout(packet: Any) -> bool:
+    plan = packet.get("edit_plan") if isinstance(packet, dict) else None
+    return isinstance(plan, dict) and (
+        plan.get("toc") is True or any(bool(plan.get(key)) for key in
+            ("urls", "footer_embed_urls", "footer_cards", "illustrations", "embeds"))
+        or "hyperlinks" in plan
+    )
+
+
+def approval_dependencies(stage: str, packet: Any) -> tuple[str, ...]:
+    """Same receipt dependency contract for the checker and next-action list."""
+    if stage == "publish":
+        return ("research", "layout", "settings")
+    if stage == "settings" or (stage == "edit" and edit_requires_layout(packet)):
+        return ("layout",)
+    return ()
+
+
+def review_order(packet: Any) -> tuple[str, ...]:
+    # Topological order; retain REVIEW_ORDER as the tie-breaker for independent
+    # stages.  A layout-changing edit therefore never appears before layout.
+    remaining = list(REVIEW_ORDER)
+    ordered: list[str] = []
+    while remaining:
+        ready = next(stage for stage in remaining
+                     if all(dep in ordered for dep in approval_dependencies(stage, packet)))
+        remaining.remove(ready)
+        ordered.append(ready)
+    return tuple(ordered)
+
 AUTHENTICITY = "ローカルJSONは承認の真正性を暗号学的に証明しません。trusted runtime が人間の承認receiptを管理します。"
 
 
@@ -305,7 +340,9 @@ def check_packet(packet: Any, stage: str, conversation_id: str, base_dir: Path =
     reasons: list[str] = []
     subjects: dict[str, str] = {}
     hashes: dict[str, str] = {}
+    approval_reasons: list[str] = []
     result = {"status": "blocked", "reasons": reasons, "subject_hashes": subjects,
+              "approval_reasons": approval_reasons,
               "content_hashes": hashes, "manual_publish_required": stage == "publish",
               "automation_allowed": False, "authenticity_notice": AUTHENTICITY}
     if not isinstance(packet, dict) or stage not in STAGES:
@@ -406,7 +443,7 @@ def check_packet(packet: Any, stage: str, conversation_id: str, base_dir: Path =
         except (OSError, ValueError, TypeError, KeyError, UnicodeError):
             reasons.append("本人構成のレビュー記録を検証できません")
     edit_plan = packet.get("edit_plan")
-    layout_edit = stage == "edit" and isinstance(edit_plan, dict) and (edit_plan.get("toc") is True or bool(edit_plan.get("urls")) or bool(edit_plan.get("footer_embed_urls")) or bool(edit_plan.get("footer_cards")) or bool(edit_plan.get("illustrations")) or bool(edit_plan.get("embeds")) or "hyperlinks" in edit_plan)
+    layout_edit = stage == "edit" and edit_requires_layout(packet)
     layout_needed = stage in {"layout", "settings", "publish"} or layout_edit
     if layout_needed:
         if validate_layout(packet.get("layout")):
@@ -743,7 +780,7 @@ def check_packet(packet: Any, stage: str, conversation_id: str, base_dir: Path =
                     "layout": ("source_snapshot", "draft", "layout", "account"),
                     "research": ("source_snapshot", "draft", "research_report"), "settings": ("source_snapshot", "draft", "settings"),
                     "publish": ("source_snapshot", "draft", "research_report", "settings")}
-    needed = ("research", "layout", "settings", "publish") if stage == "publish" else ("layout", stage) if stage == "settings" or layout_edit else (stage,)
+    needed = approval_dependencies(stage, packet) + (stage,)
     for item in needed:
         keys = combinations[item] + ("workspace_settings", "style_references", "feedback")
         if history_policy and history_policy["required"]:
@@ -785,11 +822,13 @@ def check_packet(packet: Any, stage: str, conversation_id: str, base_dir: Path =
                     and r.get("note_id") == update.get("note_id")
                     and r.get("evidence_ref") == update.get("edit_request_ref")
                     for r in requests)):
-                reasons.append("既存記事更新の現在会話に束縛した本人依頼が必要です")
+                approval_reasons.append("既存記事更新の現在会話に束縛した本人依頼が必要です")
+                reasons.append(approval_reasons[-1])
             continue
         matches = [r for r in receipts if r.get("stage") == item]
         if not matches or not all(not receipt_mismatches(r, packet, conversation_id, subject) for r in matches):
-            reasons.append(f"{item}の現在内容に一致する人間承認が必要です")
+            approval_reasons.append(f"{item}の現在内容に一致する人間承認が必要です")
+            reasons.append(approval_reasons[-1])
     if result.get("review_coverage") is not None and stage in {"edit", "layout", "publish"}:
         reasons.extend(_load_sibling_module("note_review_coverage").recheck(result["review_coverage"]))
     if not reasons:
@@ -826,7 +865,7 @@ def receipt_mismatches(receipt: dict, packet: dict, conversation_id: str, subjec
 def list_gates(packet: Any, conversation_id: str, base_dir: Path = Path("."), *, settings_path: Path | None = None) -> dict:
     """現在packetの一覧。承認状態と依存を含む実行可否を分け、公開事実を推定しない。"""
     rows = []
-    for stage in ("edit", "research", "layout", "settings", "publish"):
+    for stage in review_order(packet):
         checked = check_packet(packet, stage, conversation_id, base_dir, settings_path=settings_path)
         subject = checked["subject_hashes"].get(stage)
         receipts = packet.get("receipts", []) if isinstance(packet, dict) else []
@@ -834,19 +873,43 @@ def list_gates(packet: Any, conversation_id: str, base_dir: Path = Path("."), *,
         invalidation = sorted({reason for r in matches for reason in
                                receipt_mismatches(r, packet, conversation_id, subject)}) if subject else []
         approval = "unavailable" if subject is None else "pending" if not matches else "invalidated" if invalidation else "approved"
-        if approval == "approved":
-            action = "現在版の再確認質問は不要。依存・検査の停止理由を解消" if checked["status"] != "approved" else "人間の最終操作へ渡す" if stage == "publish" else "承認済み対象の次工程へ進む"
+        machine_reasons = [reason for reason in checked["reasons"]
+                           if reason not in checked["approval_reasons"]]
+        deps = approval_dependencies(stage, packet)
+        # Use the prerequisite's current subject as seen by this very check.
+        # A stage's standalone packet may hash a different set of proof inputs;
+        # the checker remains authoritative for its own approval dependencies.
+        unmet = [dep for dep in deps if not checked["subject_hashes"].get(dep) or
+                 not (dep_receipts := [r for r in receipts if isinstance(r, dict) and r.get("stage") == dep]) or
+                 any(receipt_mismatches(r, packet, conversation_id, checked["subject_hashes"][dep])
+                     for r in dep_receipts)] if isinstance(receipts, list) else list(deps)
+        if checked["status"] == "approved":
+            action_kind = "continue"
+            action = "人間の最終操作へ渡す" if stage == "publish" else "承認済み対象の次工程へ進む"
+        elif machine_reasons or approval == "unavailable":
+            action_kind = "check"
+            action = "欠落・不正な資料と読戻しを修復して再検査"
+        elif unmet:
+            action_kind = "dependency"
+            action = "先行承認を照合して依存を解消: " + ", ".join(unmet)
         elif approval == "invalidated":
+            action_kind = "review"
             action = "失効理由と現在値への変更を提示し、対象を再確認"
         elif approval == "pending":
+            action_kind = "review"
             action = "具体的な対象・現在値・提案値を確認カードで提示"
         else:
-            action = "欠落・不正な資料と読戻しを修復して再検査"
+            action_kind = "check"
+            action = "依存・検査の停止理由を解消"
+        if approval == "approved" and checked["status"] != "approved":
+            action = "現在版の再確認質問は不要。" + action
         rows.append(dict(stage=stage, article_id=packet.get("article_id") if isinstance(packet, dict) else None,
                          conversation_id=conversation_id, subject_sha256=subject,
                          approval_status=approval, status=checked["status"],
                          evidence_refs=[r.get("evidence_ref") for r in matches if isinstance(r.get("evidence_ref"), str)],
-                         invalidation_reasons=invalidation, reasons=checked["reasons"], next_action=action,
+                         invalidation_reasons=invalidation, reasons=checked["reasons"],
+                         required_prior_approvals=list(deps), unmet_prior_approvals=unmet,
+                         machine_reasons=machine_reasons, next_action_kind=action_kind, next_action=action,
                          review_coverage=checked.get("review_coverage")))
     if isinstance(packet, dict):
         layout_row = next(row for row in rows if row["stage"] == "layout")
@@ -861,7 +924,8 @@ def list_gates(packet: Any, conversation_id: str, base_dir: Path = Path("."), *,
             dict(key=key, decision=value.get("decision"), reason=value.get("reason"),
                  status="missing" if not value else layout_row["approval_status"],
                  proposal=value,
-                 next_action="候補・配置・採否を具体的に提示" if not value else layout_row["next_action"])
+                 next_action="候補・配置・採否を具体的に提示"
+                 if not value and layout_row["next_action_kind"] == "review" else layout_row["next_action"])
             for key in ("cover", "toc", "footer_cards", "illustrations", "embeds", "hyperlinks")
             for value in [layout.get(key) if isinstance(layout.get(key), dict) else {}]
         ]
@@ -870,7 +934,8 @@ def list_gates(packet: Any, conversation_id: str, base_dir: Path = Path("."), *,
         settings_row["tag_review"] = dict(
             status="missing" if not isinstance(design, dict) else settings_row["approval_status"],
             design=design, selection=packet.get("tag_preflight"),
-            next_action="内容・発見・ブランドの比較根拠と候補の採否を確認し、実選択を別途読戻す",
+            next_action="内容・発見・ブランドの比較根拠と候補の採否を確認し、実選択を別途読戻す"
+            if settings_row["next_action_kind"] == "review" else settings_row["next_action"],
         )
     return dict(status="approved" if all(row["status"] == "approved" for row in rows) else "blocked",
                 gates=rows, automation_allowed=False, manual_publish_required=True,
@@ -885,6 +950,7 @@ def load_and_list(packet_path: Path | str, conversation_id: str, *, settings_pat
         result = list_gates(None, conversation_id, settings_path=settings_path)
         for row in result["gates"]:
             row["reasons"] = ["packet JSONが存在しないか不正です"]
+            row["machine_reasons"] = list(row["reasons"])
         return result
 
 def parse_packet(raw: bytes | str) -> Any:
