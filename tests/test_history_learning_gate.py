@@ -861,3 +861,16 @@ def test_article_only_required_policy_has_no_generic_opt_out(learning):
     assert result['status'] == 'blocked'  # scoped source absent; cannot return not_required.
     assert check_history_learning_from_settings(
         learning['draft'], learning['settings'], None, learning['evidence'])['status'] == 'blocked'
+
+
+def test_missing_feedback_record_is_named_and_still_blocks(learning):
+    from note_authorship_gate import check_history_learning_from_settings
+    from pre_publish_check import check_draft
+    (learning['root'] / 'feedback/article/feedback.json').unlink()
+    checked = check_history_learning_from_settings(learning['draft'], learning['settings'], 'article', learning['evidence'])
+    assert checked['status'] == 'blocked'
+    assert 'feedback.json' in checked['reason']
+    issues = check_draft(learning['draft'], settings_path=learning['settings'], article_id='article',
+                         authorship_evidence=learning['evidence'])['issues']
+    issue = next(i for i in issues if i['code'] == 'history_learning_context_unverified')
+    assert issue['severity'] == 'error' and 'note_feedback.py' in issue['message']

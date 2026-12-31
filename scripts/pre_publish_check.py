@@ -437,7 +437,8 @@ def check_draft(
                 issues.append({"severity": "error", "code": "draft_changed_during_check",
                                "message": "本文QAと履歴適用が別の本文版を参照しています"})
             issues.extend({"severity": "error", "code": error,
-                           "message": "過去修正の回収と現在本文への適用が未確認です"} for error in history["errors"])
+                           "message": "過去修正の回収と現在本文への適用が未確認です"
+                           + (f"（{history['reason']}）" if history.get("reason") else "")} for error in history["errors"])
         except (OSError, ValueError, TypeError, KeyError, UnicodeError, AttributeError, RecursionError):
             issues.append({"severity": "error", "code": "history_learning_execution_failed",
                            "message": "履歴適用gateを実行できません"})
