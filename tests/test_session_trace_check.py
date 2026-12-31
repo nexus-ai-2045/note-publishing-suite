@@ -1,9 +1,11 @@
 import importlib.util
 import json
 from pathlib import Path
+import shlex
 import subprocess
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("session_trace_check", ROOT / "scripts/session_trace_check.py")
@@ -17,7 +19,9 @@ TRACES = [
     "見る: " + CLAUDE,
     "https://claude.ai/" + "code/project/chan_0?thread=cmsg_0",
     "https://claude.ai/" + "share/0",
+    "https://claude.ai/" + "project/0",
     "https://chatgpt.com/" + "c/0",
+    "https://chatgpt.com/" + "g/g-p-0/c/0",
     "https://chatgpt.com/" + "codex/tasks/task_0",
     "codex://" + "threads/0",
 ]
@@ -77,12 +81,20 @@ def test_stops_pull_request_body(repo, tmp_path_factory):
 def test_unreadable_input_is_not_a_pass(repo):
     path, _ = repo
     assert check.main(["--root", str(path), "--base-ref", "missing"]) == 2
+    assert check.main(["--root", str(path), "--base-ref", ""]) == 2
     assert run(path, "--review-file", str(path / "missing")) == 2
 
 
 def test_pull_request_gate_and_claude_settings_are_connected():
-    workflow = (ROOT / ".github/workflows/test.yml").read_text(encoding="utf-8")
-    job = workflow.split("\n  docs-sync:\n", 1)[1].split("\n  all-green:\n", 1)[0]
-    assert "python scripts/session_trace_check.py" in job
+    workflow = yaml.load((ROOT / ".github/workflows/test.yml").read_text(encoding="utf-8"), yaml.BaseLoader)
+    assert {"opened", "synchronize", "edited"} <= set(workflow["on"]["pull_request"]["types"])
+    assert "docs-sync" in workflow["jobs"]["all-green"]["needs"]
+    steps = [step for step in workflow["jobs"]["docs-sync"]["steps"] if "session_trace_check" in step.get("run", "")]
+    assert len(steps) == 1
+    assert set(steps[0]) == {"name", "run"}
+    assert shlex.split(steps[0]["run"].replace("\\\n", "")) == [
+        "python", "scripts/session_trace_check.py",
+        "--base-ref", "origin/${GITHUB_BASE_REF:-main}", "--review-file", "/tmp/pr-text.txt",
+    ]
     settings = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))
     assert settings["attribution"] == {"commit": "", "pr": "", "sessionUrl": False}

@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # 道具の案内（https://claude.ai/code だけ）は会話を指さないので通す。
 SESSION_TRACE = re.compile(
     r"^\s*(?:Claude|Codex)-Session\s*:"
-    r"|claude\.ai/(?:code/(?:session|project)|chat|share)[_/]"
-    r"|(?:chatgpt\.com|chat\.openai\.com)/(?:c|share|s|codex/(?:cloud/)?tasks)/"
+    r"|claude\.ai/(?:code/(?:sessions?|project)|chat|share|project)[_/]"
+    r"|(?:chatgpt\.com|chat\.openai\.com)/(?:g/[^/\s]+/)?(?:c|share|s|codex/(?:cloud/)?tasks)/"
     r"|codex://threads/",
     re.IGNORECASE | re.MULTILINE,
 )
@@ -27,6 +27,8 @@ def traced_lines(text: str) -> list[int]:
 
 
 def commit_messages(root: Path, base_ref: str) -> list[tuple[str, str]]:
+    if not base_ref.strip():
+        raise RuntimeError("比較元が空です")
     result = subprocess.run(
         ["git", "log", "-z", "--format=%h%n%B", f"{base_ref}..HEAD", "--"],
         cwd=root, capture_output=True, check=False,
