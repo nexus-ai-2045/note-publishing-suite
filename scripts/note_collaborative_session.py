@@ -122,6 +122,7 @@ class SessionStore:
         self._workspace: Path | None = None
         self._dirs: dict[str, Path] = {}
         self._settings_hash: str | None = None
+        self._lock_held = False
 
     def preflight(self) -> dict[str, Any]:
         expected, dirs = _WORKFLOW.read_workspace_settings(self.settings, self.profile_id or "__nps_theme__")
@@ -199,23 +200,28 @@ class SessionStore:
     @contextmanager
     def _locked(self, write: bool = False):
         with _LOCAL:
-            if not write:
+            lock_path = _inside(self._feedback, self._feedback / "_themes" / ".writer.lock")
+            # 読み手も待つ。取り消される保存の途中を読むと、その版の番号が後で別の版に付く。
+            # 保存が一度も無ければロックのファイルは無く、読み取りでは作らない。
+            if self._lock_held or not write and not lock_path.exists():
                 yield
                 return
-            lock_path = _inside(self._feedback, self._feedback / "_themes" / ".writer.lock")
-            lock_path.parent.mkdir(parents=True, exist_ok=True)
-            with lock_path.open("a+b") as stream:
+            if write:
+                lock_path.parent.mkdir(parents=True, exist_ok=True)
+            with lock_path.open("a+b" if write else "rb") as stream:
                 if os.name == "nt":
                     import msvcrt
-                    if stream.tell() == 0:
+                    if write and stream.tell() == 0:
                         stream.write(b"0"); stream.flush()
                     stream.seek(0); msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
                 else:
                     import fcntl
-                    fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+                    fcntl.flock(stream.fileno(), fcntl.LOCK_EX if write else fcntl.LOCK_SH)
+                self._lock_held = True
                 try:
                     yield
                 finally:
+                    self._lock_held = False
                     if os.name == "nt":
                         stream.seek(0); msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
                     else:
@@ -267,9 +273,10 @@ class SessionStore:
         self._ensure(); root = self._feedback / "_themes"
         if not root.is_dir(): return []
         result = []
-        for path in sorted(root.iterdir()):
-            if path.is_dir() and _ID.fullmatch(path.name) and (path / "session.json").is_file():
-                state = self._read(path.name); result.append({"id": state["id"], "title": state["title"], "revision": state["revision"]})
+        with self._locked():
+            for path in sorted(root.iterdir()):
+                if path.is_dir() and _ID.fullmatch(path.name) and (path / "session.json").is_file():
+                    state = self._read(path.name); result.append({"id": state["id"], "title": state["title"], "revision": state["revision"]})
         return result
 
     def create_theme(self, title: str, theme_id: str | None = None, dry_run: bool = False) -> dict[str, Any]:

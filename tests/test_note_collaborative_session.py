@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import threading
 from pathlib import Path
 
 import pytest
@@ -497,3 +498,48 @@ def test_candidate_io_failure_restores_original_exclusively(store, monkeypatch):
     assert draft.read_bytes() == before
     assert any(p.read_bytes() == before for p in draft.parent.glob('.nps-preserved-*/a.md'))
     assert db._theme_path('t').with_name('transaction.json').exists()
+
+
+def test_reader_in_another_process_never_sees_a_save_that_is_rolled_back(store, monkeypatch):
+    """取り消された版の番号を覚えた読み手が、後から同じ番号になった別の版を上書きしない。"""
+    db, root, theme = article_ready(store)
+    other_spec = importlib.util.spec_from_file_location("nps_session_other_process", SCRIPT)
+    other = importlib.util.module_from_spec(other_spec)
+    other_spec.loader.exec_module(other)  # _LOCAL を共有しないので、別プロセスと同じ
+    reader, seen = other.SessionStore(root / "settings.json"), {}
+    session, draft = db._theme_path("t"), db._draft_path("t", "a")
+    checked, written, finished = threading.Event(), threading.Event(), threading.Event()
+    is_file, atomic = Path.is_file, module._atomic
+
+    def pause_after_journal_check(path):
+        if threading.current_thread() is thread and path == session and not checked.is_set():
+            checked.set()
+            written.wait(1)
+        return is_file(path)
+
+    def edit_after_state_is_written(path, data):
+        atomic(path, data)
+        if path == session and not written.is_set():
+            written.set()
+            finished.wait(5)
+            draft.write_text("保存中の外部編集。")
+
+    def read():
+        try:
+            seen.update(reader.get_theme("t"))
+        finally:
+            finished.set()
+
+    thread = threading.Thread(target=read)
+    monkeypatch.setattr(Path, "is_file", pause_after_journal_check)
+    monkeypatch.setattr(module, "_atomic", edit_after_state_is_written)
+    thread.start()
+    assert checked.wait(5)
+    with pytest.raises(module.SessionError) as error:
+        db.mutate("t", "save_draft", {"article_id": "a", "draft": "取り消される版。"}, theme["revision"])
+    thread.join(10)
+    assert error.value.code == "save_readback_mismatch" and seen["revision"] == theme["revision"]
+    db.mutate("t", "save_draft", {"article_id": "a", "draft": "後から保存した版。"}, theme["revision"])
+    with pytest.raises(other.SessionError) as refused:
+        reader.mutate("t", "save_draft", {"article_id": "a", "draft": "古い版からの直し。"}, seen["revision"])
+    assert refused.value.code == "stale" and draft.read_text() == "後から保存した版。"

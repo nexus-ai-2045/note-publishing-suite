@@ -55,7 +55,7 @@ repository visibility 変更は、現在会話の人間レビューと明示承�
   `scripts/run_local_draft_qa_proof.py` で再現した 2026-08-28 の記録
   （`data/local_draft_qa_stop_before_publish_evidence.json`、
   `external_actions_performed: []`）
-- 変更の確かめ方: `.claude/skills/verify-note-publishing-suite/SKILL.md`
+- 変更の確かめ方: `.claude/skills/verify-note-publishing-suite/SKILL.md`。共同執筆の保存の順番は `.claude/skills/verify-collaborative-save/SKILL.md`
 - 再利用: FDE 軸分割（axis-2）。repo-preflight と AI Ratchet Gate は 2026-12-22 から使っていない（`PREFLIGHT.md`）。
 - 公開・予約の操作はこの package では行わない。編集画面への反映（`scripts/note_editor_apply.py`）は実際の Note 編集画面を操作するため、現在会話の本人の承認を得た記事だけに使う。
 

@@ -24,11 +24,14 @@
 日付: 2027-01-01
 
 変更:
-- 変更を利用者と同じコマンドで確かめる手順 `.claude/skills/verify-note-publishing-suite/` を追加。下書き検査・プレビュー・承認の門・編集画面の照合・配布物を、仮の下書きで動かす。実行コードと公開条件は変えない。
+- 変更を利用者と同じコマンドで確かめる手順 `.claude/skills/verify-note-publishing-suite/` を追加。下書き検査・プレビュー・承認の門・編集画面の照合・配布物を、仮の下書きで動かす。
+- 共同執筆の読み取りも、保存が終わるまで待つ形にした。別のプロセスが、取り消される保存の途中を読むと、後から同じ番号になった別の版を上書きできた。
+- 共同執筆の保存を、同時の保存・外部の編集・停止と復旧の全部の順番で調べる形式検証 `.claude/skills/verify-collaborative-save/` を追加。公開条件は変えない。
 - `PROJECT_SSOT.md` の現在地を直す。古くなる PR・issue の件数は GitHub の一覧と `CHANGELOG.md` への参照に替え、使っていない検査の記載を外す。
 
 検証:
 - `python .claude/skills/verify-note-publishing-suite/verify.py`
+- `.claude/skills/verify-collaborative-save/run.sh`
 - `python -m pytest scripts/test_skill_integration.py tests -q`
 
 公開境界:
