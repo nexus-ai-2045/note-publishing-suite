@@ -19,6 +19,20 @@
 - `python -m pytest tests/test_note_publication_lifecycle.py tests/test_note_work_packet_check.py tests/test_publication_lifecycle_workflow.py tests/test_note_workflow_gate.py -q`
 - 実観測の真正性、外部操作の成功、他端末での稼働はローカルJSONの検査だけでは保証しない。公開・配布は別承認。
 
+## 0.3.42
+
+日付: 2027-01-01
+
+変更:
+- 記事別の採否履歴（feedback.json）が無くて `history_learning_context_unverified` で止まる時に、足りない物と直し方を表示する。止める条件は変えていない。
+
+検証:
+- `python -m pytest -q`
+
+公開境界:
+- Note 投稿、予約投稿、SNS 共有、外部告知は未実行。
+- GitHub リリース作成、タグ作成、リポジトリ公開範囲変更は未実行。
+
 ## 0.3.41
 
 日付: 2027-01-01
