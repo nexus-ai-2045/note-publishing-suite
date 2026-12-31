@@ -28,7 +28,6 @@
 - `PROJECT_SSOT.md` の現在地を直す。古くなる PR・issue の件数は GitHub の一覧と `CHANGELOG.md` への参照に替え、使っていない検査の記載を外す。
 
 検証:
-- `python -m pytest scripts/test_skill_integration.py tests -q`
 - `python .claude/skills/verify-note-publishing-suite/verify.py`
 - `python -m pytest scripts/test_skill_integration.py tests -q`
 
