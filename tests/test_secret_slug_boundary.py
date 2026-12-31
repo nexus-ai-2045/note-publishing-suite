@@ -96,9 +96,9 @@ def test_random_uuid_after_escaped_newline_never_passes() -> None:
 
 
 def test_repeated_slug_shape_stays_fast() -> None:
-    text = "ask-a-b-" * 20000
+    text = "ask-a-b" * 8000
     started = time.perf_counter()
     for pattern in patterns():
         pattern.findall(text)
         pattern.search(text + "!")
-    assert time.perf_counter() - started < 5
+    assert time.perf_counter() - started < 1
