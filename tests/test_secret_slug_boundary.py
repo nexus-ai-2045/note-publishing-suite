@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import importlib.util
+import random
 import re
+import time
+import uuid
 from pathlib import Path
 
 import pytest
@@ -11,6 +14,7 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 # 配布物の検査が試験の見本を鍵と見なさないよう、ほかの試験と同じく分けて書く。
 KEY_PREFIX = "sk" + "-"
+UUID = "3f2a9c1e-7b4d-4e8a-9c0b-1a2b3c4d5e6f"  # 架空の値
 OLD = re.compile(KEY_PREFIX + r"[A-Za-z0-9_-]{20,}")
 
 
@@ -55,6 +59,10 @@ KEYS = {
     "escaped_newline": "\\n" + KEY_PREFIX + "a1" * 15,
     "glued_mixed_case": "token" + KEY_PREFIX + "aB3dE" * 6,
     "glued_long_run": "token" + KEY_PREFIX + "proj-" + "abc123" * 6,
+    "escaped_newline_uuid": "\\n" + KEY_PREFIX + UUID,
+    "escaped_newline_prefixed_uuid": "\\n" + KEY_PREFIX + "lf-" + UUID,
+    "url_escaped_lower_uuid": "key%3d" + KEY_PREFIX + UUID,
+    "glued_uuid": "token" + KEY_PREFIX + UUID,
     "slug_then_key": "https://example.com/musk-says-hello?k=" + KEY_PREFIX + "a1" * 15,
 }
 
@@ -69,6 +77,7 @@ def test_key_like_values_still_stop(text: str) -> None:
     "text",
     [
         "https://example.com/2026/01/01/mu" + KEY_PREFIX + "says-neuralink-to-start-high-volume-production-by-2026",
+        "https://example.com/mu" + KEY_PREFIX + "says-neuralink-to-start-039high-volume039-production-of-devices-by-2026",
         "[記事](https://example.com/ri" + KEY_PREFIX + "based-review-of-models-in-2026)",
         "https://example.com/ta" + KEY_PREFIX + "automation-with-small-models/",
     ],
@@ -76,3 +85,20 @@ def test_key_like_values_still_stop(text: str) -> None:
 def test_words_ending_in_sk_inside_url_slug_pass(text: str) -> None:
     assert OLD.search(text), "元の規則で止まっていた例だけを置く"
     assert not any(pattern.search(text) for pattern in patterns())
+
+
+def test_random_uuid_after_escaped_newline_never_passes() -> None:
+    rng = random.Random(20270101)
+    pattern = patterns()[0]
+    for _ in range(20000):
+        value = str(uuid.UUID(int=rng.getrandbits(128), version=4))
+        assert pattern.search("\\n" + KEY_PREFIX + value), value
+
+
+def test_repeated_slug_shape_stays_fast() -> None:
+    text = "ask-a-b-" * 20000
+    started = time.perf_counter()
+    for pattern in patterns():
+        pattern.findall(text)
+        pattern.search(text + "!")
+    assert time.perf_counter() - started < 5
