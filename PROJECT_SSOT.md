@@ -3,11 +3,11 @@ title: Note Publishing Suite プロジェクト正本
 type: project
 status: active
 created: 2026-07-25
-updated: 2026-08-28
+updated: 2027-01-01
 tags: [note, publishing, ssot, project]
 schema_version: project-ssot/v1
-recorded_at: 2026-08-28
-recorded_by: cursor-cloud-agent
+recorded_at: 2027-01-01
+recorded_by: claude-code
 publication_gate: human_review_required
 external_action: none
 ---
@@ -45,19 +45,19 @@ repository visibility 変更は、現在会話の人間レビューと明示承�
 
 ## 現在地
 
-- 記録日: 2026-08-28（Asia/Tokyo）
+- 記録日: 2027-01-01（Asia/Tokyo）
 - repository: `nexus-ai-2045/note-publishing-suite`
 - visibility: public
 - default branch: `main`
-- open pull request: 本スライス提出時は 1 本（人間レビュー待ち。merge は人間）
-- open issue: 0 件（追跡は `issue-drafts.md` 側で継続）
-- 直近スライス: サンプル下書き1本の着想→QA→公開直前停止を
-  `scripts/run_local_draft_qa_proof.py` で再証跡
+- 版と直近の変更: `CHANGELOG.md`。開いている PR と issue: GitHub の一覧。どちらもここには写さない。
+  issue の下書きは `issue-drafts.md` に置く。
+- 公開直前停止の証跡: サンプル下書き1本の着想→QA→公開直前停止を
+  `scripts/run_local_draft_qa_proof.py` で再現した 2026-08-28 の記録
   （`data/local_draft_qa_stop_before_publish_evidence.json`、
   `external_actions_performed: []`）
+- 変更の確かめ方: `.claude/skills/verify-note-publishing-suite/SKILL.md`
 - 再利用: repo-preflight shadow / Guarantee Ratchet / FDE 軸分割（axis-2）
-- 外部操作: 未実行
-- 公開操作: 未実行
+- この package 自体は、外部操作も公開操作も実行しない。実記事の操作は利用側で、現在会話の本人の承認を得て行う。
 
 ## 当面の成果
 
