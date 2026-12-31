@@ -3,7 +3,7 @@
 \* 対応するコードは scripts/note_collaborative_session.py。各操作の横に関数名を書く。
 EXTENDS Naturals, FiniteSets
 CONSTANTS Procs, MaxTexts, MaxEdits, MaxCrashes,
-  LockedRead,   \* 読み手もファイルのロックを取る（_locked(write=False)）
+  LockedRead,   \* 読み手もファイルのロックを取る（_settled と _locked(write=False)）
   RevChecked,   \* 見た版の番号を照らす（mutate の expected_revision）
   Keeps,        \* どかした原稿を残す（_preserve_draft）
   Journaled     \* 書く前に復旧の記録を残す（_commit の transaction.json）

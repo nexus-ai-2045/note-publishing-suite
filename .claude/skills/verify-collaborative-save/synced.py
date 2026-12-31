@@ -7,8 +7,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE.parents[2] / "scripts" / "note_collaborative_session.py"
-FUNCTIONS = {"_atomic", "_preserve_draft", "_locked", "_read", "_public", "get_theme", "list_themes",
-             "mutate", "_commit", "_recovery_plan", "_recover"}
+FUNCTIONS = {"_atomic", "_preserve_draft", "_locked", "_settled", "_read", "_public", "get_theme", "list_themes",
+             "create_theme", "mutate", "_article_action", "_history", "_commit", "_recovery_plan", "_recover"}
 
 
 def current() -> dict[str, str]:

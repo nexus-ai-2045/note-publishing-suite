@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -500,7 +502,8 @@ def test_candidate_io_failure_restores_original_exclusively(store, monkeypatch):
     assert db._theme_path('t').with_name('transaction.json').exists()
 
 
-def test_reader_in_another_process_never_sees_a_save_that_is_rolled_back(store, monkeypatch):
+@pytest.mark.parametrize("entry, lock_file", [("get_theme", True), ("get_theme", False), ("list_themes", True)])
+def test_reader_in_another_process_never_sees_a_save_that_is_rolled_back(store, monkeypatch, entry, lock_file):
     """取り消された版の番号を覚えた読み手が、後から同じ番号になった別の版を上書きしない。"""
     db, root, theme = article_ready(store)
     other_spec = importlib.util.spec_from_file_location("nps_session_other_process", SCRIPT)
@@ -508,6 +511,8 @@ def test_reader_in_another_process_never_sees_a_save_that_is_rolled_back(store, 
     other_spec.loader.exec_module(other)  # _LOCAL を共有しないので、別プロセスと同じ
     reader, seen = other.SessionStore(root / "settings.json"), {}
     session, draft = db._theme_path("t"), db._draft_path("t", "a")
+    if not lock_file:
+        (root / "feedback/_themes/.writer.lock").unlink()
     checked, written, finished = threading.Event(), threading.Event(), threading.Event()
     is_file, atomic = Path.is_file, module._atomic
 
@@ -521,12 +526,12 @@ def test_reader_in_another_process_never_sees_a_save_that_is_rolled_back(store, 
         atomic(path, data)
         if path == session and not written.is_set():
             written.set()
-            finished.wait(5)
+            finished.wait(2)
             draft.write_text("保存中の外部編集。")
 
     def read():
         try:
-            seen.update(reader.get_theme("t"))
+            seen.update(reader.get_theme("t") if entry == "get_theme" else reader.list_themes()[0])
         finally:
             finished.set()
 
@@ -543,3 +548,18 @@ def test_reader_in_another_process_never_sees_a_save_that_is_rolled_back(store, 
     with pytest.raises(other.SessionError) as refused:
         reader.mutate("t", "save_draft", {"article_id": "a", "draft": "古い版からの直し。"}, seen["revision"])
     assert refused.value.code == "stale" and draft.read_text() == "後から保存した版。"
+
+
+@pytest.mark.parametrize("write", [True, False])
+def test_windows_lock_timeout_asks_to_try_again(store, monkeypatch, write):
+    db, root, theme = article_ready(store)
+
+    def timeout(*_):
+        raise OSError(36, "Resource deadlock avoided")
+
+    monkeypatch.setitem(sys.modules, "msvcrt", SimpleNamespace(LK_LOCK=1, LK_UNLCK=0, locking=timeout))
+    monkeypatch.setattr(module, "os", SimpleNamespace(**{**vars(module.os), "name": "nt"}))
+    with pytest.raises(module.SessionError) as error:
+        with db._locked(write=write):
+            pass
+    assert error.value.code == "busy" and not db._lock_held
