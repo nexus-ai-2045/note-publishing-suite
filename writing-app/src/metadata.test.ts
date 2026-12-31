@@ -5,6 +5,8 @@ import {
   serializeBlocks,
   serializeDocument,
   bindBaseline,
+  isFaithful,
+  nodeMarkdown,
   selectionMetadata,
 } from "./metadata";
 import type { JSONContent } from "@tiptap/core";
@@ -160,5 +162,69 @@ describe("saved provenance", () => {
       "message:m2",
     ]);
     expect(saved[0].correspondence_status).toBe("needs_review");
+  });
+});
+
+describe("edited blocks keep what the author wrote", () => {
+  const text = (value: string, ...marks: any[]): JSONContent => ({
+    type: "text",
+    text: value,
+    ...(marks.length ? { marks } : {}),
+  });
+  const p = (...content: JSONContent[]): JSONContent => ({
+    type: "paragraph",
+    content,
+  });
+  const item = (...content: JSONContent[]): JSONContent => ({
+    type: "listItem",
+    content,
+  });
+  const bold = { type: "bold" };
+  const italic = { type: "italic" };
+  const link = (href: string, title?: string) => ({
+    type: "link",
+    attrs: { href, title: title ?? null },
+  });
+  const cases: [string, JSONContent][] = [
+    ["https://note.com/nexus_ai/n/abc_def_x", p(text("https://note.com/nexus_ai/n/abc_def_x"))],
+    ["5 * 3 と snake_case", p(text("5 * 3 と snake_case"))],
+    ["\\*強調でない\\*", p(text("*強調でない*"))],
+    ["1行目\n2行目", p(text("1行目"), { type: "hardBreak", attrs: { soft: true } }, text("2行目"))],
+    ["1行目  \n2行目", p(text("1行目"), { type: "hardBreak" }, text("2行目"))],
+    ["**太字の *斜体* も**", p(text("太字の ", bold), text("斜体", bold, italic), text(" も", bold))],
+    ["[**題**つき](https://example.com \"題\")", p(text("題", link("https://example.com", "題"), bold), text("つき", link("https://example.com", "題")))],
+    ["[検索](https://example.com/?q=相互情報量_(a))", p(text("検索", link("https://example.com/?q=相互情報量_(a)")))],
+    ["1. 一\n   1. 子\n2. 二", { type: "orderedList", attrs: { start: 1 }, content: [item(p(text("一")), { type: "orderedList", attrs: { start: 1 }, content: [item(p(text("子")))] }), item(p(text("二")))] }],
+    ["- a\n\n- b", { type: "bulletList", attrs: { loose: true }, content: [item(p(text("a"))), item(p(text("b")))] }],
+    ["> 一\n>\n> 二", { type: "blockquote", content: [p(text("一")), p(text("二"))] }],
+  ];
+  it.each(cases)("%s", (source, node) => {
+    expect(nodeMarkdown(node)).toBe(source);
+    expect(isFaithful(parseBlocks(source).pieces[0], node)).toBe(true);
+  });
+  // 画面の部品が表せない書き方。部品へ渡すと右の形まで減る
+  it.each<[string, JSONContent]>([
+    ["> | a | b |\n> | - | - |\n> | 1 | 2 |", { type: "blockquote", content: [p(text("ab12"))] }],
+    ["- ```\n  code\n  ```", { type: "bulletList", content: [item(p(text("code")))] }],
+    ["~~消す~~ 文", p(text("消す 文"))],
+  ])("does not allow editing when content would be lost: %s", (source, node) => {
+    expect(isFaithful(parseBlocks(source).pieces[0], node)).toBe(false);
+  });
+  it("keeps the blank line after an edited list", () => {
+    const doc = parseBlocks("- a\n\n次の段落\n");
+    const nodes: JSONContent[] = [
+      { type: "bulletList", attrs: { blockId: doc.pieces[0].id }, content: [item(p(text("a")))] },
+      { ...p(text("次の段落")), attrs: { blockId: doc.pieces[1].id } },
+    ];
+    bindBaseline(doc, nodes);
+    nodes[0].content![0].content![0].content![0].text = "b";
+    expect(serializeDocument(doc, nodes)).toBe("- b\n\n次の段落\n");
+  });
+  it("separates blocks that were moved next to each other", () => {
+    const doc = parseBlocks("一\n\n二\n\n三");
+    const nodes = ["一", "二", "三"].map((t, i) => ({ ...p(text(t)), attrs: { blockId: doc.pieces[i].id } }));
+    bindBaseline(doc, nodes);
+    expect(serializeDocument(doc, [nodes[2], nodes[0]])).toBe("三\n\n一\n");
+    expect(serializeDocument(doc, [nodes[0], nodes[2]])).toBe("一\n\n三");
   });
 });

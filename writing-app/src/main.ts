@@ -24,6 +24,7 @@ import {
 } from "./api";
 import {
   parseBlocks,
+  isFaithful,
   bindBaseline,
   serializeDocument,
   newId,
@@ -77,6 +78,26 @@ const Identity = Extension.create({
           "orderedList",
         ],
         attributes: { blockId: { default: null }, lineage: { default: null } },
+      },
+      {
+        types: ["bulletList", "orderedList"],
+        attributes: {
+          loose: {
+            default: false,
+            parseHTML: (e) => !!e.querySelector(":scope > li > p"),
+            renderHTML: () => ({}),
+          },
+        },
+      },
+      {
+        types: ["hardBreak"],
+        attributes: {
+          soft: {
+            default: false,
+            parseHTML: (e) => e.hasAttribute("data-soft"),
+            renderHTML: (a) => (a.soft ? { "data-soft": "" } : {}),
+          },
+        },
       },
     ];
   },
@@ -135,10 +156,13 @@ function mount() {
   }
   doc = parseBlocks(article.draft, article.blocks);
   const nodes: JSONContent[] = doc.pieces.map((p) => {
-    if (p.kind === "opaque")
-      return { type: "opaque", attrs: { blockId: p.id, raw: p.raw } };
-    const n = generateJSON(p.html, extensions).content![0];
-    return { ...n, attrs: { ...n.attrs, blockId: p.id } };
+    if (p.kind !== "opaque") {
+      const n = generateJSON(p.html, extensions).content![0];
+      if (isFaithful(p, n))
+        return { ...n, attrs: { ...n.attrs, blockId: p.id } };
+      p.kind = "opaque";
+    }
+    return { type: "opaque", attrs: { blockId: p.id, raw: p.raw } };
   });
   editor = new Editor({
     element: $("editor"),
