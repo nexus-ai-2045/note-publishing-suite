@@ -112,7 +112,7 @@ def test_verifier_keeps_hosted_checks_without_repeating_same_cli():
                    "japanese_closeout_language_check.py", "note_image_upload_boundary_check.py"):
         assert f"python3 scripts/{script}" in verifier
         assert f"run: python scripts/{script}" not in package
-    assert "run: python -m pytest -q\n" in package
+    assert "run: python -m pytest -q -n auto\n" in package
     assert "scripts\\verify_public_package.ps1" in text
 
 
