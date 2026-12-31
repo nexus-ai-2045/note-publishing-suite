@@ -19,6 +19,26 @@
 - `python -m pytest tests/test_note_publication_lifecycle.py tests/test_note_work_packet_check.py tests/test_publication_lifecycle_workflow.py tests/test_note_workflow_gate.py -q`
 - 実観測の真正性、外部操作の成功、他端末での稼働はローカルJSONの検査だけでは保証しない。公開・配布は別承認。
 
+## 0.3.46
+
+日付: 2027-01-01
+
+変更:
+- 公開前の短縮の検査で、似た段落を探す計算を減らす。選ぶ段落と結果は変えない。
+- 共同執筆の保存で、戻す履歴を1つ上の版との差で持ち、変わっていない控えを写し直さない。保存の回数が増えても遅くなりにくい。0.3.45 までの履歴は続きから使える。この版で保存したテーマを 0.3.45 以前で開くと、前の版へ戻す操作はできない（本文は読める）。
+- 共同執筆の画面で、編集した段落の改行、URL、リンクの題、段落の間の空行が崩れて保存される不具合を直す。書き戻すと内容が変わる段落（取り消し線や、表・コードを含む引用と箇条書き）は読み取り専用にする。
+- 開発の試験を並列で動かし、部品の取得を使い回す。試験の数と必須検査の名前は変えない。
+- 使われていない関数と定数を消し、版上げの道具が検証の行を重ねて書く不具合を直す。
+
+検証:
+- `python -m pytest -q -n auto`
+- `cd writing-app && npm test && npm run build`
+- `.claude/skills/verify-collaborative-save/run.sh`
+
+公開境界:
+- Note 投稿、予約投稿、SNS 共有、外部告知は未実行。
+- GitHub リリース作成、タグ作成、リポジトリ公開範囲変更は未実行。
+
 ## 0.3.45
 
 日付: 2027-01-01

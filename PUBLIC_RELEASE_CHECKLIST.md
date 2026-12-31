@@ -31,7 +31,7 @@ Note Publishing Suite を公開 GitHub リポジトリにプッシュする前�
 
 ## 検証
 
-CIと手元は全テストを回す（`python -m pytest -q`）。対象は `pytest.ini` が持つ。
+CIと手元は全テストを回す（`python -m pytest -q`。CIは `-n auto` を足し、同じ試験を並列で動かす）。対象は `pytest.ini` が持つ。
 CIは同じコマンドを Ubuntu で、installer のテストを Windows で実行し、pointer検査と各OSの public package verifier も実行する。
 片方のOSの成功で他方を代替しない。
 共同執筆画面は既存のwriting-impact、package/pointer/version、docs-sync、名義・秘密情報の保証は別に維持する。

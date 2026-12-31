@@ -11,8 +11,6 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_OWNER = "nexus-ai-2045"
-EXPECTED_REPO = "note-publishing-suite"
 EXPECTED_REPOSITORY = "nexus-ai-2045/note-publishing-suite"
 EXPECTED_GIT_NAME = "nexus-ai-2045"
 EXPECTED_GIT_EMAIL = "273569186+nexus-ai-2045@users.noreply.github.com"
