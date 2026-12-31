@@ -21,17 +21,18 @@ description: note-publishing-suite の変更が、利用者の使い方で本当
 
 3. 変えた入口が上の表示に無ければ、その入口を利用者と同じ引数で1回動かす。空の値、欠けた値、形の違う値のうち当てはまる物を渡し、間違った結果を黙って出さないことを見る。
 
-4. PR の前に、全体を1回だけ動かす。
+4. コミットした後、PR の前に、全体を1回だけ動かす。版の検査はコミット済みの差分を見る。落ちたら `scripts/bump_package_version.py` で版を上げる。
 
    ```bash
    python -m ruff check scripts tests .claude
    python -m pytest scripts/test_skill_integration.py tests -q
    python scripts/docs_sync_check.py --base-ref origin/main
+   VERSION_BUMP_BASE_REF=origin/main python scripts/check_version_bump.py
    ```
 
 5. 動かした物、結果、未確認の物を報告する。失敗したら原因を直して1からやり直す。検査や見本を弱めて通さない。
 
-Note への保存・投稿・予約・共有と、GitHub 上の自動検査は対象外。承認がそろった記録で公開直前の門が開くことは `tests/test_note_workflow_gate.py` が見る。実際の編集画面との一致は「未確認」と書く。
+Note への保存・投稿・予約・共有と、GitHub 上の自動検査は対象外。承認の門は調査の段階で動かす。公開の段階で承認がそろった時に開くことは `tests/test_note_workflow_gate.py` が見る。実際の編集画面との一致は「未確認」と書く。
 
 ## 変えるとき
 

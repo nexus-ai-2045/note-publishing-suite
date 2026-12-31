@@ -2,8 +2,6 @@
 
 ## 未リリース
 
-- 変更を利用者と同じコマンドで確かめる手順 `.claude/skills/verify-note-publishing-suite/` を追加。下書き検査・プレビュー・公開直前の門・編集画面の照合・配布物を、仮の下書きで動かす。実行コードと公開条件は変えない。
-- `PROJECT_SSOT.md` の現在地から、古くなる PR・issue の件数を外し、GitHub の一覧と `CHANGELOG.md` への参照に替えた。
 - 共同執筆の保存・復旧時に置換される本文ファイルを保持し、保存確認後の外部編集や開いたままの旧ファイルへの書込みを失わない。再読込みは本文を書き直さない。
 - 初回テーマ作成中断の復旧と、未復旧の同じテーマへの作成拒否を追加。保全先と保存方式の制約は `docs/collaborative-writing.md` に記載。
 - 非空の生成本文は由来blocksが空・省略でも全文との対応を検査する。
@@ -20,6 +18,23 @@
 検証:
 - `python -m pytest tests/test_note_publication_lifecycle.py tests/test_note_work_packet_check.py tests/test_publication_lifecycle_workflow.py tests/test_note_workflow_gate.py -q`
 - 実観測の真正性、外部操作の成功、他端末での稼働はローカルJSONの検査だけでは保証しない。公開・配布は別承認。
+
+## 0.3.43
+
+日付: 2027-01-01
+
+変更:
+- 変更を利用者と同じコマンドで確かめる手順 `.claude/skills/verify-note-publishing-suite/` を追加。下書き検査・プレビュー・承認の門・編集画面の照合・配布物を、仮の下書きで動かす。実行コードと公開条件は変えない。
+- `PROJECT_SSOT.md` の現在地を直す。古くなる PR・issue の件数は GitHub の一覧と `CHANGELOG.md` への参照に替え、使っていない検査の記載を外す。
+
+検証:
+- `python -m pytest scripts/test_skill_integration.py tests -q`
+- `python .claude/skills/verify-note-publishing-suite/verify.py`
+- `python -m pytest scripts/test_skill_integration.py tests -q`
+
+公開境界:
+- Note 投稿、予約投稿、SNS 共有、外部告知は未実行。
+- GitHub リリース作成、タグ作成、リポジトリ公開範囲変更は未実行。
 
 ## 0.3.40
 

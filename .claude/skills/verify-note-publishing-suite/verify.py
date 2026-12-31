@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -35,8 +36,10 @@ class Lab:
         command = [str(a) for a in args]
         done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
                               timeout=300, env={**os.environ, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"})
-        shown = " ".join(command).replace(str(ROOT), ".").replace(str(self.base), "<仮>")
-        self.log.append(f"$ {shown}\n終了値 {done.returncode}\n{done.stdout}{done.stderr}\n")
+        shown = f"$ {' '.join(command)}\n終了値 {done.returncode}\n{done.stdout}{done.stderr}\n"
+        for place, name in ((self.base, "<仮>"), (ROOT, "<リポジトリ>"), (Path.home(), "<ホーム>")):
+            shown = shown.replace(str(place), name)
+        self.log.append(shown)
         return done
 
     def script(self, name: str, *args: object) -> subprocess.CompletedProcess:
@@ -65,12 +68,47 @@ def preview(lab: Lab) -> bool:
     return done.returncode == 0 and "題名の確認" in text and "本文の確認。" in text
 
 
-def publish_gate(lab: Lab) -> bool:
-    packet, settings = lab.write("packet.json", "{}"), lab.write("settings.json", "{}")
-    done = lab.script("note_workflow_gate.py", "--packet", packet, "--stage", "publish",
-                      "--conversation-id", "sample", "--settings", settings)
-    result = json.loads(done.stdout)
-    return done.returncode != 0 and result["status"] == "blocked" and result["automation_allowed"] is False
+def approval_gate(lab: Lab) -> bool:
+    """承認以外は全部そろえる。空の記録で止めると、承認の照合が壊れても気づけない。"""
+    article, talk = "sample", "sample-conversation"
+    source, draft = lab.write("source.md", "元の文"), lab.write("article.md", "今の本文")
+    research, entries = lab.write("research.md", "調べた結果"), lab.write("entries.json", "[]")
+    lab.write("voice.md", "文体の見本")
+    settings = lab.write("settings.json", json.dumps({
+        "schema_version": "nps-workspace-settings/v1", "workspace_root": ".",
+        "storage": {"drafts": ".", "sources": ".", "feedback": "feedback"},
+        "style": {"default_profile": "voice.md", "article_profiles": {}}}))
+    record = ("--settings", settings, "--article-id", article, "--source", source, "--draft", draft)
+    saved = json.loads(lab.script("note_feedback.py", *record, "--prior-draft", source, "--entries", entries,
+                                  "--conversation-id", talk).stdout)
+    read = json.loads(lab.script("note_feedback.py", *record, "--readback").stdout)
+    packet = {"schema_version": "note-workflow-review/v1", "article_id": article, "conversation_id": talk,
+              "route": "direct_draft", "receipts": [], "source_snapshot": str(source), "draft": str(draft),
+              "research_report": str(research), "ssot_readback": read["settings_readback"],
+              "feedback_readback": saved["feedback_readback"]}
+
+    def check(stage: str) -> tuple[int, dict]:
+        path = lab.write("packet.json", json.dumps(packet, ensure_ascii=False))
+        done = lab.script("note_workflow_gate.py", "--packet", path, "--stage", stage,
+                          "--conversation-id", talk, "--settings", settings)
+        return done.returncode, json.loads(done.stdout)
+
+    code, waiting = check("research")
+    if code == 0 or waiting["status"] != "blocked" or waiting["reasons"] != waiting["approval_reasons"]:
+        return False  # 止まる理由は、承認が無いことだけのはず
+    packet["receipts"] = [{"article_id": article, "conversation_id": talk, "stage": "research",
+                           "subject_sha256": waiting["subject_hashes"]["research"], "actor": "user",
+                           "status": "approved", "evidence_ref": "sample://approval",
+                           "observed_at": "2027-01-01T00:00:00+09:00"}]
+    code, approved = check("research")
+    if code != 0 or approved["status"] != "approved":
+        return False
+    code, publish = check("publish")
+    if code == 0 or publish["status"] != "blocked" or publish["automation_allowed"] is not False:
+        return False
+    lab.write("research.md", "承認の後に変えた結果")
+    code, stale = check("research")
+    return code != 0 and stale["status"] == "blocked" and stale["reasons"] == stale["approval_reasons"]
 
 
 def editor_readback(lab: Lab) -> bool:
@@ -82,22 +120,29 @@ def editor_readback(lab: Lab) -> bool:
     return good.returncode == 0 and stopped.returncode != 0 and json.loads(stopped.stdout)["ok"] is False
 
 
+def package_passed(done: subprocess.CompletedProcess) -> bool:
+    """終了値だけでは、何も調べずに終わった検査を見逃す。"""
+    count = re.search(r"(?m)^checked_count=(\d+)\s*$", done.stdout)
+    return (done.returncode == 0 and "OK public package verification passed" in done.stdout
+            and count is not None and int(count[1]) > 0)
+
+
 def package(lab: Lab) -> bool:
     if not shutil.which("sh"):
         raise Unverified("sh がありません")
-    return lab.run("sh", ROOT / "scripts/verify_public_package.sh").returncode == 0
+    return package_passed(lab.run("sh", ROOT / "scripts/verify_public_package.sh"))
 
 
 def package_windows(lab: Lab) -> bool:
     if not shutil.which("pwsh"):
         raise Unverified("PowerShell（pwsh）がありません")
-    return lab.run("pwsh", "-NoProfile", "-File", ROOT / "scripts/verify_public_package.ps1").returncode == 0
+    return package_passed(lab.run("pwsh", "-NoProfile", "-File", ROOT / "scripts/verify_public_package.ps1"))
 
 
 CHECKS = {
     "下書きの検査: 見本は通り、鍵の入った下書きは止まる": draft_check,
     "プレビュー: 題名と本文が画面のファイルに出る": preview,
-    "公開直前の門: 承認の記録が無ければ止まる": publish_gate,
+    "承認の門: 承認が無ければ止まり、あれば通り、中身を変えるとまた止まる": approval_gate,
     "編集画面の照合: 見本は通り、末尾カードが消えた画面は止まる": editor_readback,
     "配布物の検査（sh）": package,
     "配布物の検査（PowerShell）": package_windows,
