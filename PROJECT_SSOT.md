@@ -30,6 +30,8 @@ Note Publishing Suite のプロダクト正本とする。
 | 文書同期の必須条件 | `package.yaml` の `docs_sync_contract` |
 | 優先順位・受入条件 | `ROADMAP.md` |
 | プロジェクト境界・現在地 | `PROJECT_SSOT.md` |
+| 機能を足す時の判断の順 | `docs/PRODUCT.md` |
+| 画面の原則 | `docs/DESIGN.md` |
 | 公開準備の証拠 | `PUBLIC_READY.md` |
 | リリース履歴 | `CHANGELOG.md` |
 | 非公開議論の来歴と吸収状況 | private workspace 側の索引（公開 package 外） |
