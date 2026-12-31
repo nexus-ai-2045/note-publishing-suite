@@ -317,11 +317,14 @@ class SessionStore:
             snapshot = self._source_path(theme_id, source["id"])
             if not snapshot.is_file() or _sha(snapshot.read_bytes()) != source["sha256"]:
                 raise SessionError("保存原資料が変更されています", "source_corrupt")
-        for article in value.get("articles", []):
-            for stack in filter(None, (article.get("_undo"), article.get("_redo"))):
-                # 下の版まで詰め直すのは、0.3.45 までの全文を持つ形を初めて開いた時だけ
-                stack[:] = [*map(_pack_frame, stack[:-1], stack[1:]), _unpack_frame(stack[-1], article)]
         return value
+
+    @staticmethod
+    def _open_history(state: dict) -> None:
+        """変更の前に、戻す履歴の一番上を全文へ戻す。0.3.45 までの全文を持つ形は、ここで下の版まで詰める。"""
+        for article in state["articles"]:
+            for stack in filter(None, (article.get("_undo"), article.get("_redo"))):
+                stack[:] = [*map(_pack_frame, stack[:-1], stack[1:]), _unpack_frame(stack[-1], article)]
 
     def _public(self, state: dict[str, Any]) -> dict[str, Any]:
         hidden = {"_undo", "_redo", "_draft_sha256", "_feedback", "_expected_disk_hashes"}
@@ -524,7 +527,7 @@ class SessionStore:
             stage = Path(temporary)
             dirs = {name: stage / name for name in ("feedback", "sources", "drafts")}
             for directory in dirs.values(): directory.mkdir()
-            if live.exists():
+            if any(not path.is_dir() or path.is_symlink() for path in live.rglob("*")):  # 復旧の後は空のフォルダーだけが残る
                 previous, _ = _FEEDBACK.read_feedback_record(self._dirs, article_id)
                 replacing = {entry["evidence_ref"] for entry in entries}
                 entries = [entry for entry in previous["entries"]
@@ -569,6 +572,7 @@ class SessionStore:
                     return {"id": theme_id, "recovered": True, "created": False}
                 return self.get_theme(theme_id)
             state = self._read(theme_id)
+            self._open_history(state)
             if type(expected_revision) is not int or expected_revision != state["revision"]:
                 raise SessionError("対話または原稿が更新されています。最新状態を取得してください", "stale")
             if action not in {"add_message", "add_source", "create_article", "open_article", "add_comment", "reload_draft", "resolve_draft"}:

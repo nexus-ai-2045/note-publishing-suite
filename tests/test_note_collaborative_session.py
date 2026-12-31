@@ -618,3 +618,11 @@ def test_damaged_history_is_reported_instead_of_restoring_wrong_text(store):
     with pytest.raises(module.SessionError) as caught:
         db.mutate("t", "undo", {"article_id": "a"}, revision)
     assert caught.value.code == "corrupt_state"
+
+
+def test_empty_folders_left_by_a_recovery_do_not_block_later_saves(store):
+    db, root = store
+    db.create_theme("題", "t")
+    revision = db.mutate("t", "create_article", {"article_id": "a"}, 0)["revision"]
+    (root / "feedback" / db.feedback_article_id("t", "a") / "snapshots").mkdir(parents=True)
+    assert db.mutate("t", "save_draft", {"article_id": "a", "draft": "本文"}, revision)["articles"][0]["draft"] == "本文"
