@@ -63,7 +63,10 @@ GENERIC_RULES = [
     },
     {
         "id": "openai_key",
-        "pattern": r"sk-[A-Za-z0-9_-]{20,}",
+        # pre_publish_check.py の SECRET_PATTERNS と同じ規則。片方だけ変えない。
+        "pattern": r"(?!(?<=[a-z])sk-(?:[0-9]{0,4}[a-z]{1,15}|[a-z]{1,15}[0-9]{1,4}|[0-9]{1,4})"
+        r"(?:-(?:[0-9]{0,4}[a-z]{1,15}|[a-z]{1,15}[0-9]{1,4}|[0-9]{1,4})){1,40}(?![A-Za-z0-9_-]))"
+        r"sk-[A-Za-z0-9_-]{20,}",
         "kind": "regex",
         "reason": "OpenAI key-like value.",
     },
