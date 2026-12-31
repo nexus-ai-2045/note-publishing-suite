@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+# 配布物の検査が試験の見本を鍵と見なさないよう、ほかの試験と同じく分けて書く。
 KEY_PREFIX = "sk" + "-"
 OLD = re.compile(KEY_PREFIX + r"[A-Za-z0-9_-]{20,}")
 
@@ -67,9 +68,9 @@ def test_key_like_values_still_stop(text: str) -> None:
 @pytest.mark.parametrize(
     "text",
     [
-        "https://example.com/2026/01/01/musk-says-neuralink-to-start-high-volume-production-by-2026",
-        "[記事](https://example.com/risk-based-review-of-models-in-2026)",
-        "https://example.com/task-automation-with-small-models/",
+        "https://example.com/2026/01/01/mu" + KEY_PREFIX + "says-neuralink-to-start-high-volume-production-by-2026",
+        "[記事](https://example.com/ri" + KEY_PREFIX + "based-review-of-models-in-2026)",
+        "https://example.com/ta" + KEY_PREFIX + "automation-with-small-models/",
     ],
 )
 def test_words_ending_in_sk_inside_url_slug_pass(text: str) -> None:
