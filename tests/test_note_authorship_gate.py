@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import random
 import subprocess
 import sys
+from collections import Counter
+from difflib import SequenceMatcher
 from pathlib import Path
 
 
@@ -11,11 +14,15 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/note_authorship_gate.py"
 
 
-def evaluate_api(draft: Path, **kwargs) -> dict:
+def load_gate():
     spec = importlib.util.spec_from_file_location("note_authorship_gate_api", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.evaluate(draft, None, **kwargs)
+    return module
+
+
+def evaluate_api(draft: Path, **kwargs) -> dict:
+    return load_gate().evaluate(draft, None, **kwargs)
 
 
 def test_api_explicit_zero_budget_conflicting_with_frontmatter_blocks(tmp_path: Path):
@@ -289,3 +296,23 @@ def test_production_conflicting_cli_and_frontmatter_source_fails_closed(tmp_path
     assert payload["shortening"]["stop_causes"] == [
         "ambiguous_shortening_source"
     ]
+
+
+def test_closest_paragraph_matches_exhaustive_comparison():
+    """比べる回数を減らしても、全部の組を比べた時と同じ段落を選ぶ。"""
+    pick = random.Random(20270101)
+
+    def paragraph() -> str:
+        return "".join(pick.choice(pick.choice(["ab", "あいう。", "短縮の検査"])) for _ in range(pick.choice([0, 1, 4, 12, 260])))
+
+    gate, chosen = load_gate(), 0
+    for _ in range(400):
+        source, drafts = paragraph(), [paragraph() for _ in range(pick.randint(0, 6))]
+        if drafts and pick.random() < 0.5:
+            source = drafts[0][: pick.randint(0, len(drafts[0]))]
+        available = {index for index in range(len(drafts)) if pick.random() < 0.8}
+        scores = [(SequenceMatcher(None, source, drafts[index]).ratio(), index) for index in available]
+        expected = max(scores)[1] if scores and max(scores)[0] >= 0.42 else None
+        chosen += expected is not None
+        assert gate.closest_paragraph(source, drafts, [Counter(text) for text in drafts], available) == expected
+    assert 50 < chosen < 350

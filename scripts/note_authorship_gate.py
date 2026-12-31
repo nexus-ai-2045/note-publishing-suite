@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 
 import argparse
+from collections import Counter
 from difflib import SequenceMatcher
 import hashlib
 import json
@@ -494,12 +495,35 @@ def meaning_paragraphs(text: str) -> list[str]:
     return [block.strip() for block in blocks if block.strip()]
 
 
+MIN_PARAGRAPH_SIMILARITY = 0.42
+
+
 def comparable_text(text: str) -> str:
     """Markdown装飾と空白の差を除いた比較用文字列を作る。"""
     text = re.sub(r"!\[([^]]*)\]\([^)]+\)", r"\1", text)
     text = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", text)
     text = re.sub(r"^[#>*+\-\d.\s]+", "", text)
     return re.sub(r"[\s`*_~]", "", text)
+
+
+def closest_paragraph(source: str, drafts: list[str], letters: list[Counter], available: set[int]) -> int | None:
+    """最も似た段落の番号。同点は後ろの段落、似た度合いが下限に届かなければ None。"""
+    identical = [index for index in available if drafts[index] == source]
+    if identical:
+        return max(identical)
+    # 共通の文字数で決まる上限（SequenceMatcher.quick_ratio と同じ値）の高い順に見て、もう超えられない所で終える
+    wanted, ceilings = Counter(source), []
+    for index in available:
+        total = len(source) + len(drafts[index])
+        if 2.0 * min(len(source), len(drafts[index])) / total >= MIN_PARAGRAPH_SIMILARITY:
+            shared = sum(min(count, letters[index][letter]) for letter, count in wanted.items())
+            ceilings.append((2.0 * shared / total, index))
+    best = (MIN_PARAGRAPH_SIMILARITY, -1)
+    for ceiling, index in sorted(ceilings, reverse=True):
+        if ceiling < best[0]:
+            break
+        best = max(best, (SequenceMatcher(None, source, drafts[index]).ratio(), index))
+    return best[1] if best[1] >= 0 else None
 
 
 def compare_shortening(
@@ -513,26 +537,19 @@ def compare_shortening(
     sources = meaning_paragraphs(source_text)
     drafts = meaning_paragraphs(draft_text)
     normalized_draft = comparable_text(draft_text)
+    normalized_drafts = [comparable_text(paragraph) for paragraph in drafts]
+    letters = [Counter(paragraph) for paragraph in normalized_drafts]
     available = set(range(len(drafts)))
     missing: list[dict[str, object]] = []
     over_budget: list[dict[str, object]] = []
 
     for source_index, source in enumerate(sources, start=1):
         source_normalized = comparable_text(source)
-        candidates: list[tuple[float, int, str]] = []
-        for draft_index in available:
-            draft_normalized = comparable_text(drafts[draft_index])
-            similarity = SequenceMatcher(
-                None, source_normalized, draft_normalized
-            ).ratio()
-            candidates.append((similarity, draft_index, draft_normalized))
-        if not candidates:
+        closest = closest_paragraph(source_normalized, normalized_drafts, letters, available)
+        if closest is None:
             missing.append({"source_paragraph": source_index, "excerpt": source[:120]})
             continue
-        similarity, draft_index, draft_normalized = max(candidates)
-        if similarity < 0.42:
-            missing.append({"source_paragraph": source_index, "excerpt": source[:120]})
-            continue
+        draft_index, draft_normalized = closest, normalized_drafts[closest]
         available.remove(draft_index)
         retained_ratio = len(draft_normalized) / max(len(source_normalized), 1)
         reduction_ratio = max(0.0, 1.0 - retained_ratio)
