@@ -5,7 +5,7 @@ on:
     branches: ["master", "main"]
     tags: ["v*"]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
     branches: ["master", "main"]
   release:
     types: [published]
@@ -230,9 +230,18 @@ jobs:
 
           event_path = Path(os.environ["GITHUB_EVENT_PATH"])
           event = json.loads(event_path.read_text(encoding="utf-8"))
-          body = (event.get("pull_request") or {}).get("body") or ""
+          pull_request = event.get("pull_request") or {}
+          body = pull_request.get("body") or ""
           Path("/tmp/docs-sync-review.txt").write_text(body, encoding="utf-8")
+          title = pull_request.get("title") or ""
+          Path("/tmp/pr-text.txt").write_text(title + "\n" + body, encoding="utf-8")
           PY
+
+      - name: コミット文とPR本文にAIの会話のURLが無いことを確認
+        run: |
+          python scripts/session_trace_check.py \
+            --base-ref "origin/${GITHUB_BASE_REF:-main}" \
+            --review-file /tmp/pr-text.txt
 
       - name: Run read-only docs sync checker
         id: check

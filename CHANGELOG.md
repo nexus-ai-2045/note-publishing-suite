@@ -19,6 +19,21 @@
 - `python -m pytest tests/test_note_publication_lifecycle.py tests/test_note_work_packet_check.py tests/test_publication_lifecycle_workflow.py tests/test_note_workflow_gate.py -q`
 - 実観測の真正性、外部操作の成功、他端末での稼働はローカルJSONの検査だけでは保証しない。公開・配布は別承認。
 
+## 0.3.44
+
+日付: 2027-01-01
+
+変更:
+- PRのコミット文と本文に、AIの会話を指す行やURLがあれば止める検査 `scripts/session_trace_check.py` を追加し、PRの必須検査につなぐ。Claude Code がその行を自動で付けない設定 `.claude/settings.json` も置く。
+
+検証:
+- `python -m pytest scripts/test_skill_integration.py tests -q`
+- `python -m pytest tests/test_session_trace_check.py -q`
+
+公開境界:
+- Note 投稿、予約投稿、SNS 共有、外部告知は未実行。
+- GitHub リリース作成、タグ作成、リポジトリ公開範囲変更は未実行。
+
 ## 0.3.43
 
 日付: 2027-01-01

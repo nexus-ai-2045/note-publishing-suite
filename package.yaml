@@ -1,5 +1,5 @@
 name: note-publishing-suite
-version: 0.3.43
+version: 0.3.44
 license: MIT
 scope: repo-local
 repo_root: .
@@ -237,6 +237,7 @@ existing_scripts:
   - scripts/provenance_leak_check.py
   - scripts/provenance_label_check.py
   - scripts/github_identity_guard.py
+  - scripts/session_trace_check.py
   - scripts/japanese_closeout_language_check.py
   - scripts/note_image_upload_boundary_check.py
   - scripts/note_editor_prepublish_verify.py
