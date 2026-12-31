@@ -408,7 +408,7 @@ def test_last_moment_disk_edit_during_feedback_staging_is_not_overwritten(store,
 
 def test_reload_never_writes_draft(store, monkeypatch):
     db, root, theme = article_ready(store)
-    draft = db._draft_path('t', 'a')
+    draft = db._draft_path(db._read('t'), 'a')
     draft.write_bytes(b'external')
     original = module._atomic
     def observe(path, data):
@@ -440,7 +440,7 @@ def test_initial_crash_can_recover(store, monkeypatch):
 
 def test_racing_editor_bytes_survive_save_and_rollback(store, monkeypatch):
     db, root, theme = article_ready(store)
-    draft = db._draft_path('t', 'a')
+    draft = db._draft_path(db._read('t'), 'a')
     original = Path.rename
     fired = False
     def race(path, target):
@@ -456,7 +456,7 @@ def test_racing_editor_bytes_survive_save_and_rollback(store, monkeypatch):
 
 def test_exclusive_install_and_failed_restore_preserve_both_versions(store, monkeypatch):
     db, root, theme = article_ready(store)
-    draft = db._draft_path('t', 'a')
+    draft = db._draft_path(db._read('t'), 'a')
     original = module.os.link
     def race(source, target):
         if Path(target) == draft:
@@ -474,7 +474,7 @@ def test_exclusive_install_and_failed_restore_preserve_both_versions(store, monk
 
 def test_open_inode_late_write_is_retained(store):
     db, root, theme = article_ready(store)
-    draft = db._draft_path('t', 'a')
+    draft = db._draft_path(db._read('t'), 'a')
     with draft.open('r+b') as editor:
         size = len(draft.read_bytes())
         db.mutate('t', 'save_draft', {'article_id': 'a', 'draft': 'new'}, theme['revision'])
@@ -487,7 +487,7 @@ def test_open_inode_late_write_is_retained(store):
 
 def test_candidate_io_failure_restores_original_exclusively(store, monkeypatch):
     db, root, theme = article_ready(store)
-    draft = db._draft_path('t', 'a')
+    draft = db._draft_path(db._read('t'), 'a')
     before = draft.read_bytes()
     original = module._atomic
     def fail(path, data):
@@ -510,7 +510,7 @@ def test_reader_in_another_process_never_sees_a_save_that_is_rolled_back(store, 
     other = importlib.util.module_from_spec(other_spec)
     other_spec.loader.exec_module(other)  # _LOCAL を共有しないので、別プロセスと同じ
     reader, seen = other.SessionStore(root / "settings.json"), {}
-    session, draft = db._theme_path("t"), db._draft_path("t", "a")
+    session, draft = db._theme_path("t"), db._draft_path(db._read("t"), "a")
     if not lock_file:
         (root / "feedback/_themes/.writer.lock").unlink()
     checked, written, finished = threading.Event(), threading.Event(), threading.Event()
@@ -563,3 +563,58 @@ def test_windows_lock_timeout_asks_to_try_again(store, monkeypatch, write):
         with db._locked(write=write):
             pass
     assert error.value.code == "busy" and not db._lock_held
+
+
+def test_saves_do_not_rewrite_the_growing_history(store, monkeypatch):
+    """保存のたびに書く量が、過去の保存の回数で増えない。"""
+    db, root = store
+    body = "本文の段落。\n\n" * 500
+    revision = db.create_theme("題", "t")["revision"]
+    revision = db.mutate("t", "create_article", {"article_id": "a"}, revision)["revision"]
+    original, written = module._atomic, []
+    monkeypatch.setattr(module, "_atomic", lambda path, value: (written.append(len(value)), original(path, value)))
+    costs = []
+    for number in range(25):
+        written.clear()
+        revision = db.mutate("t", "save_draft", {"article_id": "a", "draft": body + str(number)}, revision)["revision"]
+        costs.append((len(written), sum(written)))
+    assert costs[-1][0] <= costs[2][0]
+    assert costs[-1][1] < costs[2][1] * 1.2
+    for number in reversed(range(24)):
+        current = db.mutate("t", "undo", {"article_id": "a"}, revision)
+        revision = current["revision"]
+        assert current["articles"][0]["draft"] == body + str(number)
+
+
+def test_history_saved_as_full_text_still_undoes_and_redoes(store):
+    """0.3.45 までの版が残した、全文を持つ戻す履歴を続きから使える。"""
+    db, _ = store
+    frame = lambda draft: {"draft": draft, "skeleton": {"sections": []}, "blocks": [], "proposal_statuses": {}}
+    db.create_theme("題", "t")
+    revision = db.mutate("t", "create_article", {"article_id": "a"}, 0)["revision"]
+    revision = db.mutate("t", "save_draft", {"article_id": "a", "draft": "四"}, revision)["revision"]
+    path = db._theme_path("t")
+    state = json.loads(path.read_text(encoding="utf-8"))
+    state["articles"][0]["_undo"] = [frame("一"), frame("二"), frame("三")]
+    path.write_bytes(module._json(state))
+    revision = db.mutate("t", "save_draft", {"article_id": "a", "draft": "五"}, revision)["revision"]
+    seen = []
+    for action in ["undo"] * 4 + ["redo"] * 4:
+        current = db.mutate("t", action, {"article_id": "a"}, revision)
+        revision = current["revision"]
+        seen.append(current["articles"][0]["draft"])
+    assert seen == list("四三二一二三四五")
+
+
+def test_damaged_history_is_reported_instead_of_restoring_wrong_text(store):
+    db, _ = store
+    db.create_theme("題", "t")
+    revision = db.mutate("t", "create_article", {"article_id": "a"}, 0)["revision"]
+    revision = db.mutate("t", "save_draft", {"article_id": "a", "draft": "本文"}, revision)["revision"]
+    path = db._theme_path("t")
+    state = json.loads(path.read_text(encoding="utf-8"))
+    state["articles"][0]["_undo"][-1]["packed"]["draft"][2] = "別の文"
+    path.write_bytes(module._json(state))
+    with pytest.raises(module.SessionError) as caught:
+        db.mutate("t", "undo", {"article_id": "a"}, revision)
+    assert caught.value.code == "corrupt_state"
