@@ -19,6 +19,22 @@
 - `python -m pytest tests/test_note_publication_lifecycle.py tests/test_note_work_packet_check.py tests/test_publication_lifecycle_workflow.py tests/test_note_workflow_gate.py -q`
 - 実観測の真正性、外部操作の成功、他端末での稼働はローカルJSONの検査だけでは保証しない。公開・配布は別承認。
 
+## 0.3.41
+
+日付: 2027-01-01
+
+変更:
+- 鍵らしい値の検出で、「musk-says-…」のような題名URLの途中の sk- を止めない。単独の値と、大文字・下線・16字以上の続き・UUIDのように英数字が入り組む区切りを含む値は、今までどおり止める。
+- 残る見落とし: 英小文字の直後に貼り付き、続きが英小文字15字まで・数字4字まで・英小文字の前か後ろに数字4字まで（039high）の区切りだけでできた値は止まらない。
+
+検証:
+- `python -m pytest scripts/test_skill_integration.py tests -q`
+- `python -m pytest -q`
+
+公開境界:
+- Note 投稿、予約投稿、SNS 共有、外部告知は未実行。
+- GitHub リリース作成、タグ作成、リポジトリ公開範囲変更は未実行。
+
 ## 0.3.40
 
 日付: 2026-12-30
