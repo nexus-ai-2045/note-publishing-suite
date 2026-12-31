@@ -2,7 +2,6 @@
 
 ## 未リリース
 
-- 機能を足す時の判断の順を `docs/PRODUCT.md`、画面の原則を `docs/DESIGN.md` に置き、`SECURITY.md` に守る物と心配しなくてよい物を追加。動作は変えない。
 - 共同執筆の保存・復旧時に置換される本文ファイルを保持し、保存確認後の外部編集や開いたままの旧ファイルへの書込みを失わない。再読込みは本文を書き直さない。
 - 初回テーマ作成中断の復旧と、未復旧の同じテーマへの作成拒否を追加。保全先と保存方式の制約は `docs/collaborative-writing.md` に記載。
 - 非空の生成本文は由来blocksが空・省略でも全文との対応を検査する。
@@ -19,6 +18,21 @@
 検証:
 - `python -m pytest tests/test_note_publication_lifecycle.py tests/test_note_work_packet_check.py tests/test_publication_lifecycle_workflow.py tests/test_note_workflow_gate.py -q`
 - 実観測の真正性、外部操作の成功、他端末での稼働はローカルJSONの検査だけでは保証しない。公開・配布は別承認。
+
+## 0.3.45
+
+日付: 2027-01-01
+
+変更:
+- 機能を足す時の判断の順を `docs/PRODUCT.md`、画面の原則を `docs/DESIGN.md` に置き、`SECURITY.md` に守る物と心配しなくてよい物を追加。動作は変えない。
+
+検証:
+- `python -m pytest scripts/test_skill_integration.py tests -q`
+- `python -m pytest scripts/test_skill_integration.py tests -q`
+
+公開境界:
+- Note 投稿、予約投稿、SNS 共有、外部告知は未実行。
+- GitHub リリース作成、タグ作成、リポジトリ公開範囲変更は未実行。
 
 ## 0.3.44
 
