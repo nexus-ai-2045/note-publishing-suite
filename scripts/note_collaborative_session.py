@@ -122,6 +122,7 @@ class SessionStore:
         self._workspace: Path | None = None
         self._dirs: dict[str, Path] = {}
         self._settings_hash: str | None = None
+        self._lock_held = False
 
     def preflight(self) -> dict[str, Any]:
         expected, dirs = _WORKFLOW.read_workspace_settings(self.settings, self.profile_id or "__nps_theme__")
@@ -196,30 +197,57 @@ class SessionStore:
         theme_id = _safe(theme_id, "theme_id")
         return _inside(self._feedback, self._feedback / "_themes" / theme_id / "session.json")
 
+    @property
+    def _lock_path(self) -> Path:
+        return _inside(self._feedback, self._feedback / "_themes" / ".writer.lock")
+
     @contextmanager
     def _locked(self, write: bool = False):
+        """ロックを取れた時は True、ファイルが無くて取れない読み取りでは False を渡す。"""
         with _LOCAL:
-            if not write:
-                yield
+            if self._lock_held:
+                yield True
                 return
-            lock_path = _inside(self._feedback, self._feedback / "_themes" / ".writer.lock")
-            lock_path.parent.mkdir(parents=True, exist_ok=True)
-            with lock_path.open("a+b") as stream:
+            if write:
+                self._lock_path.parent.mkdir(parents=True, exist_ok=True)
+            elif not self._lock_path.exists():
+                yield False
+                return
+            with self._lock_path.open("a+b" if write else "rb") as stream:
                 if os.name == "nt":
                     import msvcrt
-                    if stream.tell() == 0:
+                    if write and stream.tell() == 0:
                         stream.write(b"0"); stream.flush()
-                    stream.seek(0); msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
+                    stream.seek(0)
+                    try:
+                        msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
+                    except OSError as exc:
+                        raise SessionError("ほかの保存が終わっていません。少し待ってから、もう一度開いてください", "busy") from exc
                 else:
                     import fcntl
-                    fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+                    fcntl.flock(stream.fileno(), fcntl.LOCK_EX if write else fcntl.LOCK_SH)
+                self._lock_held = True
                 try:
-                    yield
+                    yield True
                 finally:
+                    self._lock_held = False
                     if os.name == "nt":
                         stream.seek(0); msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
                     else:
                         fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+
+    def _settled(self, read):
+        """取り消される保存の途中を読むと、その版の番号が後で別の版に付く。保存と重なった読み取りはやり直す。"""
+        while True:
+            with self._locked() as locked:
+                try:
+                    return_value, failure = read(), None
+                except SessionError as exc:
+                    return_value, failure = None, exc
+            if locked or not self._lock_path.exists():
+                if failure:
+                    raise failure
+                return return_value
 
     def _read(self, theme_id: str) -> dict[str, Any]:
         path = self._theme_path(theme_id)
@@ -266,11 +294,11 @@ class SessionStore:
     def list_themes(self) -> list[dict[str, Any]]:
         self._ensure(); root = self._feedback / "_themes"
         if not root.is_dir(): return []
-        result = []
-        for path in sorted(root.iterdir()):
-            if path.is_dir() and _ID.fullmatch(path.name) and (path / "session.json").is_file():
-                state = self._read(path.name); result.append({"id": state["id"], "title": state["title"], "revision": state["revision"]})
-        return result
+        def read():
+            states = [self._read(path.name) for path in sorted(root.iterdir())
+                      if path.is_dir() and _ID.fullmatch(path.name) and (path / "session.json").is_file()]
+            return [{key: state[key] for key in ("id", "title", "revision")} for state in states]
+        return self._settled(read)
 
     def create_theme(self, title: str, theme_id: str | None = None, dry_run: bool = False) -> dict[str, Any]:
         self._ensure()
@@ -289,7 +317,7 @@ class SessionStore:
         return self._public(state)
 
     def get_theme(self, theme_id: str) -> dict[str, Any]:
-        with self._locked():
+        def read():
             state = self._read(theme_id)
             conflicts = []
             for article in state.get("articles", []):
@@ -300,6 +328,7 @@ class SessionStore:
                 article["observed_draft_sha256"] = _sha(article["draft"].encode())
             out = self._public(state); out["conflicts"] = conflicts
             return out
+        return self._settled(read)
 
     def _draft_path(self, theme_id: str, article_id: str) -> Path:
         record = self._theme_path(theme_id)
