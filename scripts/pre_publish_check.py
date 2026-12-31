@@ -26,7 +26,14 @@ read_workspace_settings = _load_sibling_module("note_workflow_gate").read_worksp
 
 
 SECRET_PATTERNS = [
-    re.compile(r"sk-[A-Za-z0-9_-]{20,}"),
+    # musk-says-… のような、単語の途中の sk- から続く題名URLだけを外す。
+    # 外す区切りは、英小文字15字まで、数字4字まで、英小文字の前か後ろに数字4字まで（039high）。
+    # 単独の sk- と、大文字・下線・長い続き・UUIDのように英数字が混ざる値は、単語に付いていても止める。
+    re.compile(
+        r"(?!(?<=[a-z])sk-(?:[0-9]{0,4}[a-z]{1,15}|[a-z]{1,15}[0-9]{1,4}|[0-9]{1,4})"
+        r"(?:-(?:[0-9]{0,4}[a-z]{1,15}|[a-z]{1,15}[0-9]{1,4}|[0-9]{1,4})){1,40}(?![A-Za-z0-9_-]))"
+        r"sk-[A-Za-z0-9_-]{20,}",
+    ),
     re.compile(r"ghp_[A-Za-z0-9_]{20,}"),
     re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
     re.compile(r"xox[baprs]-[A-Za-z0-9-]{20,}"),
@@ -437,7 +444,8 @@ def check_draft(
                 issues.append({"severity": "error", "code": "draft_changed_during_check",
                                "message": "本文QAと履歴適用が別の本文版を参照しています"})
             issues.extend({"severity": "error", "code": error,
-                           "message": "過去修正の回収と現在本文への適用が未確認です"} for error in history["errors"])
+                           "message": "過去修正の回収と現在本文への適用が未確認です"
+                           + (f"（{history['reason']}）" if history.get("reason") else "")} for error in history["errors"])
         except (OSError, ValueError, TypeError, KeyError, UnicodeError, AttributeError, RecursionError):
             issues.append({"severity": "error", "code": "history_learning_execution_failed",
                            "message": "履歴適用gateを実行できません"})

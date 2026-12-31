@@ -281,6 +281,9 @@ def check_history_learning_from_settings(draft: Path, settings: Path | None,
             if vocabulary_rules:
                 result["history_status"] = "not_required"
             return result
+        if not (article_directory(dirs, article_id) / "feedback.json").is_file():
+            result["reason"] = ("記事別の採否履歴 feedback.json がまだありません。"
+                                "note_feedback.py で保存してから検査し直してください")
         feedback_paths = {}
         record, readback = read_feedback_record(dirs, article_id, captured_paths=feedback_paths,
                                                initial_capture=initial_capture)
