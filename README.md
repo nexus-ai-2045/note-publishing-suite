@@ -14,7 +14,13 @@ Codex / Claude Code で使える、note 記事制作のスキルパッケージ�
 
 ![素材からNote下書き保存までの工程と、人が判断する公開停止線](assets/note-publishing-workflow.svg)
 
-パッケージ版: `0.3.47` ／ [MIT License](LICENSE)
+パッケージ版: `0.3.48` ／ [MIT License](LICENSE)
+
+## 今どこで止まっているか
+
+- 原稿があるときは [承認から公開までの状態遷移図](docs/review-flow.md) で、資料の不足、先に必要な承認、本人の判断待ちを見分けられます。
+- 保存先はこのパッケージの外に作る記事用フォルダです。外部の台帳やデータベースとの接続は、利用側が設定します。
+- 開発時は [操作の検証手順](.agents/skills/verify-nps/SKILL.md) で、仮の原稿を使って保存・承認の境界を確かめられます。
 
 ## 使い方: NPS として使う（3分）
 
