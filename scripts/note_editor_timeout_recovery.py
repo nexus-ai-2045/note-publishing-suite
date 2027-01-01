@@ -109,6 +109,18 @@ def plan_recovery(data: dict[str, Any]) -> dict[str, Any]:
                 "next_action": "human_or_runtime_restart_boundary" if exhausted else "read_only_reconcile_existing_session",
                 "mutation_allowed": False, "target_url": data["target_url"],
                 "must_not_repeat": sorted(completed | {operation_id})}
+
+    resume = {
+        "target_url": data["target_url"],
+        "resume_from": data.get("last_verified_checkpoint"),
+        "preconditions": [
+            "fresh_runtime_smoke",
+            "exact_url_tab_count_equals_one",
+            "fresh_dom_snapshot",
+            "checkpoint_postcondition_readback",
+        ],
+        "must_not_repeat": list(completed),
+    }
     if failures < 2:
         disconnected = error_code in {"node_repl_transport_closed", "browser_runtime_disconnected"}
         discard = ["locator"]
@@ -122,15 +134,7 @@ def plan_recovery(data: dict[str, Any]) -> dict[str, Any]:
             "classification": "recover_same_route",
             "next_action": "reconnect_existing_browser_readback" if disconnected else "reinspect_existing_session_readback",
             "discard": discard,
-            "target_url": data["target_url"],
-            "resume_from": data.get("last_verified_checkpoint"),
-            "preconditions": [
-                "fresh_runtime_smoke",
-                "exact_url_tab_count_equals_one",
-                "fresh_dom_snapshot",
-                "checkpoint_postcondition_readback",
-            ],
-            "must_not_repeat": list(completed),
+            **resume,
         }
 
     alternate = next(
@@ -151,15 +155,7 @@ def plan_recovery(data: dict[str, Any]) -> dict[str, Any]:
             "next_action": "switch_route_reinventory_reclaim_readback",
             "closed_route": route,
             "selected_route": alternate,
-            "target_url": data["target_url"],
-            "resume_from": data.get("last_verified_checkpoint"),
-            "preconditions": [
-                "fresh_runtime_smoke",
-                "exact_url_tab_count_equals_one",
-                "fresh_dom_snapshot",
-                "checkpoint_postcondition_readback",
-            ],
-            "must_not_repeat": list(completed),
+            **resume,
         }
 
     return {

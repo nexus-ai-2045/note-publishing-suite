@@ -140,21 +140,12 @@ def test_restore_does_not_replace_destination_created_during_publish(
     assert not list(destination.parent.glob(".tmp_restore_*"))
 
 
-def test_restore_rejects_mocked_windows_reparse_destination_parent(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    draft = repo / "draft.md"
-    draft.write_text("backup", encoding="utf-8")
-    snap = durability.snapshot(draft, tmp_path / "backup", reason="manual", repo_root=repo)
-    destination = repo / "restore-parent" / "restored.md"
-    destination.parent.mkdir()
+def _mark_reparse_point(monkeypatch: pytest.MonkeyPatch, marked_name: str) -> None:
     original_lstat = Path.lstat
 
     def marked_lstat(path: Path) -> object:
         observed = original_lstat(path)
-        if path.name == "restore-parent":
+        if path.name == marked_name:
             values = {
                 name: getattr(observed, name)
                 for name in dir(observed)
@@ -168,6 +159,19 @@ def test_restore_rejects_mocked_windows_reparse_destination_parent(
         return observed
 
     monkeypatch.setattr(Path, "lstat", marked_lstat)
+
+
+def test_restore_rejects_mocked_windows_reparse_destination_parent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    draft = repo / "draft.md"
+    draft.write_text("backup", encoding="utf-8")
+    snap = durability.snapshot(draft, tmp_path / "backup", reason="manual", repo_root=repo)
+    destination = repo / "restore-parent" / "restored.md"
+    destination.parent.mkdir()
+    _mark_reparse_point(monkeypatch, "restore-parent")
     with pytest.raises(durability.BoundaryError, match="blob_reparse_point_not_allowed"):
         durability.restore(Path(snap["receipt"]), destination)
     assert not destination.exists()
@@ -331,24 +335,7 @@ def test_verify_rejects_mocked_windows_reparse_parent(
     draft = repo / "draft.md"
     draft.write_text("safe", encoding="utf-8")
     snap = durability.snapshot(draft, tmp_path / "backup", reason="manual", repo_root=repo)
-    original_lstat = Path.lstat
-
-    def marked_lstat(path: Path) -> object:
-        observed = original_lstat(path)
-        if path.name == "blobs":
-            values = {
-                name: getattr(observed, name)
-                for name in dir(observed)
-                if name.startswith("st_")
-            }
-            values["st_file_attributes"] = (
-                values.get("st_file_attributes", 0)
-                | durability.FILE_ATTRIBUTE_REPARSE_POINT
-            )
-            return SimpleNamespace(**values)
-        return observed
-
-    monkeypatch.setattr(Path, "lstat", marked_lstat)
+    _mark_reparse_point(monkeypatch, "blobs")
     with pytest.raises(durability.BoundaryError, match="blob_reparse_point_not_allowed"):
         durability.verify(Path(snap["receipt"]))
 
@@ -384,24 +371,7 @@ def test_snapshot_rejects_mocked_windows_reparse_component(
     snap = durability.snapshot(draft, backup, reason="manual", repo_root=repo)
     blob = Path(snap["blob"])
     marked_name = blob.name if marked_component == "blob" else "blobs"
-    original_lstat = Path.lstat
-
-    def marked_lstat(path: Path) -> object:
-        observed = original_lstat(path)
-        if path.name == marked_name:
-            values = {
-                name: getattr(observed, name)
-                for name in dir(observed)
-                if name.startswith("st_")
-            }
-            values["st_file_attributes"] = (
-                values.get("st_file_attributes", 0)
-                | durability.FILE_ATTRIBUTE_REPARSE_POINT
-            )
-            return SimpleNamespace(**values)
-        return observed
-
-    monkeypatch.setattr(Path, "lstat", marked_lstat)
+    _mark_reparse_point(monkeypatch, marked_name)
     with pytest.raises(durability.BoundaryError, match="blob_reparse_point_not_allowed"):
         durability.snapshot(draft, backup, reason="manual", repo_root=repo)
 
@@ -414,24 +384,7 @@ def test_snapshot_rejects_mocked_windows_reparse_receipts_parent(
     draft = repo / "draft.md"
     draft.write_text("safe", encoding="utf-8")
     backup = tmp_path / "backup"
-    original_lstat = Path.lstat
-
-    def marked_lstat(path: Path) -> object:
-        observed = original_lstat(path)
-        if path.name == "receipts":
-            values = {
-                name: getattr(observed, name)
-                for name in dir(observed)
-                if name.startswith("st_")
-            }
-            values["st_file_attributes"] = (
-                values.get("st_file_attributes", 0)
-                | durability.FILE_ATTRIBUTE_REPARSE_POINT
-            )
-            return SimpleNamespace(**values)
-        return observed
-
-    monkeypatch.setattr(Path, "lstat", marked_lstat)
+    _mark_reparse_point(monkeypatch, "receipts")
     with pytest.raises(durability.BoundaryError, match="blob_reparse_point_not_allowed"):
         durability.snapshot(draft, backup, reason="manual", repo_root=repo)
 
