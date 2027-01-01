@@ -19,6 +19,21 @@
 - `python -m pytest tests/test_note_publication_lifecycle.py tests/test_note_work_packet_check.py tests/test_publication_lifecycle_workflow.py tests/test_note_workflow_gate.py -q`
 - 実観測の真正性、外部操作の成功、他端末での稼働はローカルJSONの検査だけでは保証しない。公開・配布は別承認。
 
+## 0.3.49
+
+日付: 2027-01-01
+
+変更:
+- 本人の採否記録を検査ごとに一度解析し、引用と見出しの範囲を照合。承認一覧の停止理由と次の操作を決める処理を分離。
+- 公開準備の記録と現在の検査手順を区別し、プレビューに使う独自CSSの出所を明記。
+
+検証:
+- `python -m pytest -q`
+
+公開境界:
+- Note 投稿、予約投稿、SNS 共有、外部告知は未実行。
+- GitHub リリース作成、タグ作成、リポジトリ公開範囲変更は未実行。
+
 ## 0.3.48
 
 日付: 2027-01-01

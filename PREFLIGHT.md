@@ -2,7 +2,7 @@
 
 # 公開準備レビュー記録
 
-> 2026-12-22 から、このリポジトリでは repo-preflight と AI Ratchet Gate を使っていません。以下は当時の記録です。
+> 2026-12-22 から、このリポジトリでは repo-preflight と AI Ratchet Gate を使っていません。現在の検査は [test.yml](.github/workflows/test.yml) の最終判定 `all-green` で確認します。以下は当時の記録です。
 
 repo-preflight の検査結果と、それに対する人間の判断を記録します。
 **この記録は「検査を通した」証拠であり、「安全である」ことの保証ではありません。**
@@ -110,7 +110,7 @@ Actions で同等確認する場合は、feature 枝を選んで `repository-gua
 author・committerは公開用nexus-ai-2045名義、pusher・新規作成のactorはnexus-ai-2045を照合する。共同著者を自動追加しない。今後のmergerも外部操作前に照合し、GitHub生成commitの扱いは既存名義guardの契約に従う。
 個別の設定・検査実行receiptは利用者workspaceで保持し、packageには複製しない。
 
-公開後の継続検査は`.github/workflows/preflight.yml`から上流の共通ゲートを固定SHAで呼ぶ。
+公開当初は `.github/workflows/preflight.yml` から上流の共通検査を呼び出していました。
 `.repo-preflight/ratchet-baseline.json`は新しいソースの実測に合わせて締める。旧履歴の18件枠は引き継がない。
 公開可否の検査は基準値による免除を使わず、全公開対象を検査する。
 GitHub-hosted CIが課金制限で起動しない状態を成功とは記録しない。ローカル実行と区別する。

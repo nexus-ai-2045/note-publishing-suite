@@ -784,3 +784,43 @@ def test_recorded_multi_issue_group_heading_preserves_each_review_without_explic
     result = run(case)
     assert result["status"] == "coverage_verified", result
     assert [row["evidence_level"] for row in result["issues"]] == ["recorded", "recorded"]
+
+
+def test_duplicate_quote_requires_at_least_one_complete_visible_record(case):
+    issue = decide(case, 0, "rejected")
+    other = decide(case, 1, "held")
+    quote = issue["decision_evidence"]["quote"]
+    second = other["decision_evidence"]["quote"]
+    case["prose"] = f"~~~\n{quote}\n~~~\n<!--\n{quote}\n-->\n{quote}\n## 次\n{second}\n"
+    assert run(case)["status"] == "coverage_verified"
+    case["prose"] = case["prose"].replace("\n## 次", "\nただし条件付き。\n## 次")
+    assert "R01:author_decision_evidence_invalid" in run(case)["errors"]
+
+
+def test_recorded_section_cannot_end_at_fenced_or_commented_heading(case):
+    _, _, _, section = recorded_decision(case)
+    case["prose"] = case["prose"].replace(section, section + "<!--\n## 別件\n-->\n~~~\n# 例\n~~~\n")
+    assert "R01:author_decision_evidence_invalid" in run(case)["errors"]
+
+
+def test_evidence_is_read_again_even_when_the_path_matches(case, monkeypatch):
+    decide(case, 0, "rejected")
+    decide(case, 1, "held")
+    save(case)
+    log = case["root"] / "decision-log.md"
+    read = Path.read_bytes
+    seen = 0
+
+    def changed_once(path):
+        nonlocal seen
+        raw = read(path)
+        if path == log.resolve():
+            seen += 1
+            if seen == 2:
+                return raw + b"changed"
+        return raw
+
+    monkeypatch.setattr(Path, "read_bytes", changed_once)
+    result = evaluate(case["draft"], case["policy"], base_dir=case["root"])
+    assert "R01:author_decision_evidence_invalid" in result["errors"]
+    assert result["status"] == "blocked"

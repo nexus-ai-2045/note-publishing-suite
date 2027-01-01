@@ -224,7 +224,7 @@ python scripts\note_fact_check.py local <draft.md> --terms USER_TERMS_JSON --jso
 python scripts\note_diff_check.py <note_url> <draft.md> <phrase...> --snapshot-out <local-snapshot.txt> --json
 ```
 
-- `note_virtual_preview.py` は note editor 実物の CSS（`assets/note-preview/`）で見た目確認するプレビュー。
+- `note_virtual_preview.py` は NPS 独自の CSS（`assets/note-preview/`）で公開前の見た目を近似します。実際の改行や配置は note の画面でも確認します。
   既定の読書用表示は `frontmatter`・`HTML` コメント・診断フッターを出さない。
   空行を通常本文の段落境界とし、段落内の原稿改行を `<br>` に変換する。
   改行gateで期待値・観測値の段落順配列を照合する場合は両方を渡す。配列を渡さない旧入力の成功は構造照合の証拠にならない。

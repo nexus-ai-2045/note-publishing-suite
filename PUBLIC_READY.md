@@ -6,6 +6,8 @@ status: 公開前のローカル検査済み・リモート照合待ち
 
 # 新規公開候補の確認
 
+> 以下は初回公開時の記録です。現在の運用は [プロジェクトの正本](PROJECT_SSOT.md#現在地)、検査内容は [自動検査の定義](.github/workflows/test.yml) で確認してください。
+
 ## 対象と履歴の境界
 
 対象は`nexus-ai-2045/note-publishing-suite`の新しい公開候補。

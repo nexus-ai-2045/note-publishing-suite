@@ -14,12 +14,11 @@ Note Publishing Suite は、ローカルファーストのワークフローパ�
 - `adapters/` 配下のアダプター指示
 - `data/` 配下のローカル台帳スキーマ
 - `writing-app/` 配下の共同執筆の画面
-- `.github/workflows/` 配下のread-only docs-sync検査
+- [自動検査](.github/workflows/test.yml) で実行する共同執筆画面、配布パッケージ、Windows、macOS、文書同期の検査
 
 このパッケージはホスト型サービスを運用しません。
 
-docs-sync workflowは`contents: read`のみを要求し、repositoryへのcommit、push、
-PR編集、comment投稿を行いません。失敗時のartifactには検査JSONと生成物patchだけを含めます。
+検査の権限は `contents: read` です。文書同期は PR のときに実行し、失敗時の記録には検査結果と生成物の差分を含めます。
 
 ## 守る物と、起こりうる事
 
