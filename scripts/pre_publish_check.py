@@ -183,20 +183,13 @@ def split_frontmatter(text: str) -> tuple[dict[str, str], str]:
 
 
 def parse_date(value: str) -> date | None:
-    match = ISO_DATE_PATTERN.search(value)
-    if match:
-        try:
-            return date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
-        except ValueError:
-            return None
-
-    match = JAPANESE_DATE_PATTERN.search(value)
-    if match:
-        try:
-            return date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
-        except ValueError:
-            return None
-    return None
+    match = ISO_DATE_PATTERN.search(value) or JAPANESE_DATE_PATTERN.search(value)
+    if not match:
+        return None
+    try:
+        return date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+    except ValueError:
+        return None
 
 
 def publication_date_from_metadata(metadata: dict[str, str]) -> date | None:

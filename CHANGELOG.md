@@ -19,6 +19,20 @@
 - `python -m pytest tests/test_note_publication_lifecycle.py tests/test_note_work_packet_check.py tests/test_publication_lifecycle_workflow.py tests/test_note_workflow_gate.py -q`
 - 実観測の真正性、外部操作の成功、他端末での稼働はローカルJSONの検査だけでは保証しない。公開・配布は別承認。
 
+## 0.3.46
+
+日付: 2027-01-01
+
+変更:
+- 編集画面の再開前に確かめる項目をまとめ、日付の読み取りと保存テストの重複を整理した。
+
+検証:
+- `python -m pytest scripts/test_skill_integration.py tests -q`
+
+公開境界:
+- Note 投稿、予約投稿、SNS 共有、外部告知は未実行。
+- GitHub リリース作成、タグ作成、リポジトリ公開範囲変更は未実行。
+
 ## 0.3.45
 
 日付: 2027-01-01
