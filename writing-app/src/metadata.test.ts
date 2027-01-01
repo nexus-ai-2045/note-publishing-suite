@@ -320,6 +320,21 @@ describe("edited blocks keep what the author wrote", () => {
       expect(isFaithful(parseBlocks(source).pieces[0], node)).toBe(false);
     },
   );
+  it.each([
+    ["\u3000", "\n"],
+    ["\u3000", "\r\n"],
+    ["\u00a0", "\n"],
+    ["\u00a0", "\r\n"],
+    ["\u3000", "  \n"],
+    ["\u3000", ""],
+  ])("keeps a trailing character once when appending after %j before %j", (space, suffix) => {
+    const doc = parseBlocks("本文" + space + suffix);
+    const node = { ...p(text("本文" + space)), attrs: { blockId: doc.pieces[0].id } };
+    expect(isFaithful(doc.pieces[0], node)).toBe(true);
+    bindBaseline(doc, [node]);
+    const edited = { ...node, content: [text("本文" + space + "追記")] };
+    expect(serializeDocument(doc, [edited])).toBe("本文" + space + "追記" + suffix);
+  });
   it("keeps the blank line after an edited list", () => {
     const doc = parseBlocks("- a\n\n次の段落\n");
     const nodes: JSONContent[] = [

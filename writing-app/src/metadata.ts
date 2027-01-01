@@ -318,10 +318,9 @@ export function serializeDocument(
       continue;
     }
     const body = nodeMarkdown(n).replace(/\n/g, doc.eol);
-    out +=
-      separation +
-      body +
-      (p ? p.raw.slice(p.raw.trimEnd().length) : doc.eol + doc.eol);
+    // 全角空白や改行しない空白は本文に残る。行末の区切りだけを戻す。
+    const ending = p ? (p.raw.match(/[ \t\r\n]*$/)?.[0] ?? "") : doc.eol + doc.eol;
+    out += separation + body + ending;
   }
   return out + doc.tail;
 }
