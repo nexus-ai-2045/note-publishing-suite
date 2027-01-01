@@ -862,14 +862,34 @@ def receipt_mismatches(receipt: dict, packet: dict, conversation_id: str, subjec
     return mismatches
 
 
+def _next_action(stage: str, status: str, approval: str, machine_reasons: list[str], unmet: list[str]) -> tuple[str, str]:
+    """資料の不足、先行承認、今回の本人判断の順に停止理由を選ぶ。"""
+    if status == "approved":
+        return "continue", "人間の最終操作へ渡す" if stage == "publish" else "承認済み対象の次工程へ進む"
+    if machine_reasons or approval == "unavailable":
+        return "check", "欠落・不正な資料と読戻しを修復して再検査"
+    if unmet:
+        return "dependency", "先行承認を照合して依存を解消: " + ", ".join(unmet)
+    if approval == "invalidated":
+        return "review", "失効理由と現在値への変更を提示し、対象を再確認"
+    if approval == "pending":
+        return "review", "具体的な対象・現在値・提案値を確認カードで提示"
+    return "check", "依存・検査の停止理由を解消"
+
+
 def list_gates(packet: Any, conversation_id: str, base_dir: Path = Path("."), *, settings_path: Path | None = None) -> dict:
     """現在packetの一覧。承認状態と依存を含む実行可否を分け、公開事実を推定しない。"""
+    receipts = packet.get("receipts") if isinstance(packet, dict) else None
+    by_stage: dict[str, list[dict]] = {}
+    if isinstance(receipts, list):
+        for entry in receipts:
+            if isinstance(entry, dict) and isinstance(entry.get("stage"), str):
+                by_stage.setdefault(entry["stage"], []).append(entry)
     rows = []
     for stage in review_order(packet):
         checked = check_packet(packet, stage, conversation_id, base_dir, settings_path=settings_path)
         subject = checked["subject_hashes"].get(stage)
-        receipts = packet.get("receipts", []) if isinstance(packet, dict) else []
-        matches = [r for r in receipts if isinstance(r, dict) and r.get("stage") == stage] if isinstance(receipts, list) else []
+        matches = by_stage.get(stage, [])
         invalidation = sorted({reason for r in matches for reason in
                                receipt_mismatches(r, packet, conversation_id, subject)}) if subject else []
         approval = "unavailable" if subject is None else "pending" if not matches else "invalidated" if invalidation else "approved"
@@ -880,27 +900,10 @@ def list_gates(packet: Any, conversation_id: str, base_dir: Path = Path("."), *,
         # A stage's standalone packet may hash a different set of proof inputs;
         # the checker remains authoritative for its own approval dependencies.
         unmet = [dep for dep in deps if not checked["subject_hashes"].get(dep) or
-                 not (dep_receipts := [r for r in receipts if isinstance(r, dict) and r.get("stage") == dep]) or
+                 not by_stage.get(dep) or
                  any(receipt_mismatches(r, packet, conversation_id, checked["subject_hashes"][dep])
-                     for r in dep_receipts)] if isinstance(receipts, list) else list(deps)
-        if checked["status"] == "approved":
-            action_kind = "continue"
-            action = "人間の最終操作へ渡す" if stage == "publish" else "承認済み対象の次工程へ進む"
-        elif machine_reasons or approval == "unavailable":
-            action_kind = "check"
-            action = "欠落・不正な資料と読戻しを修復して再検査"
-        elif unmet:
-            action_kind = "dependency"
-            action = "先行承認を照合して依存を解消: " + ", ".join(unmet)
-        elif approval == "invalidated":
-            action_kind = "review"
-            action = "失効理由と現在値への変更を提示し、対象を再確認"
-        elif approval == "pending":
-            action_kind = "review"
-            action = "具体的な対象・現在値・提案値を確認カードで提示"
-        else:
-            action_kind = "check"
-            action = "依存・検査の停止理由を解消"
+                     for r in by_stage[dep])]
+        action_kind, action = _next_action(stage, checked["status"], approval, machine_reasons, unmet)
         if approval == "approved" and checked["status"] != "approved":
             action = "現在版の再確認質問は不要。" + action
         rows.append(dict(stage=stage, article_id=packet.get("article_id") if isinstance(packet, dict) else None,

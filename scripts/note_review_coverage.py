@@ -4,6 +4,8 @@ import hashlib
 import importlib.util
 import json
 import re
+from collections.abc import Iterator
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -83,17 +85,18 @@ def _author_statement(quote: str, statement: Any, decision: str) -> bool:
     return False
 
 
-def _complete_author_record(source: str, quote: str) -> bool:
-    author_line = re.compile(
-        r"^[ \t]{0,3}(?:[-*][ \t]+)?(?:[A-Za-z0-9][A-Za-z0-9_.-]*[ \t]+)?"
-        r"(?:本人原文:|本人指定:|本人の構造化回答:|Author:)")
-    heading = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+")
+_AUTHOR = re.compile(
+    r"^[ \t]{0,3}(?:[-*][ \t]+)?(?:(?P<issue>[A-Za-z0-9][A-Za-z0-9_.-]*)[ \t]+)?"
+    r"(?:本人原文:|本人指定:|本人の構造化回答:|Author:)")
+_HEADING = re.compile(r"^[ \t]{0,3}(#{1,6})[ \t]+")
+
+
+def _prose_lines(source: str, *, keepends: bool = True) -> Iterator[tuple[int, str]]:
+    """コード例とコメントの外だけを、原文の文字位置付きで返す。"""
     fenced = None
     in_comment = False
-    record_start = None
-    records = []
     offset = 0
-    for line in source.splitlines(keepends=True):
+    for line in source.splitlines(keepends=keepends):
         fence = re.match(r"^[ \t]{0,3}(`{3,}|~{3,})", line)
         if fenced is not None:
             if (fence and fence[1][0] == fenced[0] and len(fence[1]) >= fenced[1]
@@ -107,104 +110,95 @@ def _complete_author_record(source: str, quote: str) -> bool:
         elif "<!--" in line:
             in_comment = "-->" not in line.split("<!--", 1)[1]
         else:
-            is_author = author_line.match(line) is not None
-            if is_author or heading.match(line):
-                if record_start is not None:
-                    end = len(source[:offset].rstrip())
-                    records.append((record_start, end))
-                    record_start = None
-                if is_author:
-                    record_start = offset
+            yield offset, line
         offset += len(line)
-    if record_start is not None:
-        records.append((record_start, len(source.rstrip())))
-    selected = quote.rstrip()
-    if not selected:
+
+
+class _DecisionLog:
+    """一度読み込んだ採否記録の範囲。次の検査には持ち越さない。"""
+
+    def __init__(self, text: str, outside: str):
+        self.text = text
+        self.outside = outside
+
+    @cached_property
+    def author_records(self) -> dict[int, int]:
+        records = {}
+        start = None
+        for offset, line in _prose_lines(self.outside):
+            author = _AUTHOR.match(line)
+            if author or _HEADING.match(line):
+                if start is not None:
+                    end = offset
+                    while end > start and self.outside[end - 1].isspace():
+                        end -= 1
+                    records[end] = start
+                start = offset if author else None
+        if start is not None:
+            records[len(self.outside.rstrip())] = start
+        return records
+
+    def complete_author_record(self, quote: str) -> bool:
+        selected = quote.rstrip()
+        if not selected:
+            return False
+        start = self.outside.find(selected)
+        while start != -1:
+            end = start + len(selected)
+            record_start = self.author_records.get(end)
+            if (record_start is not None and start <= record_start
+                    and (start == 0 or self.outside[start - 1] == "\n")
+                    and (end == len(self.outside) or self.outside[end] in "\r\n")):
+                prefix = self.outside[start:record_start]
+                if all(not line.strip() or _HEADING.match(line) for line in prefix.splitlines()):
+                    return True
+            start = self.outside.find(selected, start + 1)
         return False
-    start = source.find(selected)
-    while start != -1:
-        end = start + len(selected)
-        line_start = start == 0 or source[start - 1] == "\n"
-        line_end = end == len(source) or source[end] in "\r\n"
-        if line_start and line_end:
-            for record_start, record_end in records:
-                if start <= record_start and end == record_end:
-                    prefix = source[start:record_start]
-                    if all(not line.strip() or heading.match(line) for line in prefix.splitlines()):
-                        return True
-        start = source.find(selected, start + 1)
-    return False
+
+    @cached_property
+    def sections(self) -> dict[int, int]:
+        sections = {}
+        stack = []
+        for offset, line in _prose_lines(self.text):
+            if heading := _HEADING.match(line):
+                level = len(heading[1])
+                while stack and stack[-1][1] >= level:
+                    sections[stack.pop()[0]] = offset
+                stack.append((offset, level))
+        for start, _ in stack:
+            sections[start] = len(self.text)
+        return sections
+
+    def complete_heading_section(self, quote: str, issue_id: str) -> bool:
+        first_line = quote.splitlines()[0] if quote else ""
+        if not _HEADING.match(first_line) or not _mentions_issue(first_line, issue_id):
+            return False
+        start = self.text.find(quote)
+        while start != -1:
+            if self.sections.get(start) == start + len(quote):
+                return True
+            start = self.text.find(quote, start + 1)
+        return False
+
+
+def _mentions_issue(line: str, issue_id: str) -> bool:
+    return re.search(r"(?<![\w.-])" + re.escape(issue_id) + r"(?![\w.-])", line) is not None
 
 
 def _quote_issue_matches(quote: str, issue_id: str) -> bool:
-    author_line = re.compile(
-        r"^[ \t]{0,3}(?:[-*][ \t]+)?(?:(?P<issue>[A-Za-z0-9][A-Za-z0-9_.-]*)[ \t]+)?"
-        r"(?:本人原文:|本人指定:|本人の構造化回答:|Author:)")
-    headings = []
+    heading = None
     for line in quote.splitlines():
-        if match := author_line.match(line):
+        if match := _AUTHOR.match(line):
             if match["issue"] is not None:
                 return match["issue"] == issue_id
-            if not headings:
-                return False
-            return re.search(r"(?<![\w.-])" + re.escape(issue_id) + r"(?![\w.-])", headings[-1]) is not None
-        if re.match(r"^[ \t]{0,3}#{1,6}[ \t]+", line):
-            headings.append(line)
-    return False
-
-
-def _complete_heading_section(source: str, quote: str, issue_id: str) -> bool:
-    first_line = quote.splitlines()[0] if quote.splitlines() else ""
-    if (re.match(r"^[ \t]{0,3}#{1,6}[ \t]+", first_line) is None
-            or re.search(r"(?<![\w.-])" + re.escape(issue_id) + r"(?![\w.-])", first_line) is None):
-        return False
-    headings = []
-    fenced = None
-    in_comment = False
-    offset = 0
-    for line in source.splitlines(keepends=True):
-        fence = re.match(r"^[ \t]{0,3}(`{3,}|~{3,})", line)
-        if fenced is not None:
-            if (fence and fence[1][0] == fenced[0] and len(fence[1]) >= fenced[1]
-                    and not line[fence.end():].strip()):
-                fenced = None
-        elif in_comment:
-            if "-->" in line:
-                in_comment = False
-        elif fence:
-            fenced = (fence[1][0], len(fence[1]))
-        elif "<!--" in line:
-            in_comment = "-->" not in line.split("<!--", 1)[1]
-        elif heading := re.match(r"^[ \t]{0,3}(#{1,6})[ \t]+", line):
-            headings.append((offset, len(heading[1])))
-        offset += len(line)
-    for index, (start, level) in enumerate(headings):
-        end = next((position for position, next_level in headings[index + 1:] if next_level <= level), len(source))
-        if source[start:end] == quote:
-            return True
+            return heading is not None and _mentions_issue(heading, issue_id)
+        if _HEADING.match(line):
+            heading = line
     return False
 
 
 def _recorded_attributions(section: str, decision: str, issue_id: str) -> bool:
-    prose = []
-    fenced = None
-    in_comment = False
-    for line in section.splitlines():
-        fence = re.match(r"^[ \t]{0,3}(`{3,}|~{3,})", line)
-        if fenced is not None:
-            if (fence and fence[1][0] == fenced[0] and len(fence[1]) >= fenced[1]
-                    and not line[fence.end():].strip()):
-                fenced = None
-        elif in_comment:
-            if "-->" in line:
-                in_comment = False
-        elif fence:
-            fenced = (fence[1][0], len(fence[1]))
-        elif "<!--" in line:
-            in_comment = "-->" not in line.split("<!--", 1)[1]
-        else:
-            prose.append(line)
-    text = "\n".join(prose)
+    text = "\n".join(line for _, line in _prose_lines(section, keepends=False))
     explicit_author = re.compile(
         r"^[ \t]{0,3}(?:[-*][ \t]+)?([A-Za-z0-9][A-Za-z0-9_.-]*)[ \t]+"
         r"(?:本人原文|本人指定|本人の構造化回答|本人回答|本人の回答|Author):", re.MULTILINE)
@@ -242,7 +236,7 @@ def evaluate(draft: Path | None, policy: dict | None, *, base_dir: Path) -> dict
     remaining: list[str] = []
     states: list[dict] = []
     hashes: dict[str, str] = {}
-    captured: dict[Path, tuple[Path, bytes]] = {}
+    captured: dict[Path, tuple[Path, bytes, str]] = {}
     result = {
         "status": "blocked", "errors": errors, "current": None,
         "next_action": "レビュー資料と採否の不足を修復する", "remaining": remaining,
@@ -268,10 +262,12 @@ def evaluate(draft: Path | None, policy: dict | None, *, base_dir: Path) -> dict
         selected = (Path(name) if Path(name).is_absolute() else base / name).absolute()
         actual = selected.resolve(strict=True)
         raw = actual.read_bytes()
-        old = captured.setdefault(selected, (actual, raw))
-        if old != (actual, raw):
+        first = captured.get(selected)
+        if first is None:
+            captured[selected] = (actual, raw, _sha(raw))
+        elif first[:2] != (actual, raw):
             raise ValueError(f"{label}:input_changed")
-        hashes[str(actual)] = _sha(raw)
+        hashes[str(actual)] = captured[selected][2]
         result["selected_paths"][str(selected)] = str(actual)
         return actual, raw
 
@@ -279,7 +275,7 @@ def evaluate(draft: Path | None, policy: dict | None, *, base_dir: Path) -> dict
         if not isinstance(value, dict):
             raise ValueError(f"{label}:evidence_missing")
         path, raw = read(value.get("path"), base, label)
-        if _sha(raw) != value.get("sha256"):
+        if hashes[str(path)] != value.get("sha256"):
             raise ValueError(f"{label}:hash_mismatch")
         quote = value.get("quote")
         if not _text(quote) or quote not in raw.decode("utf-8-sig"):
@@ -290,18 +286,19 @@ def evaluate(draft: Path | None, policy: dict | None, *, base_dir: Path) -> dict
         if draft is None:
             raise ValueError("draft:path_missing")
         draft_path, draft_raw = read(str(draft), Path.cwd(), "draft")
-        draft_hash = _sha(draft_raw)
+        draft_hash = hashes[str(draft_path)]
         result["draft_sha256"] = draft_hash
         result["hashes"]["draft"] = draft_hash
         draft_text = _body(draft_raw.decode("utf-8-sig"))
         log_path, log_raw = read(policy.get("decision_log"), base_dir, "decision_log")
-        result["decision_log_sha256"] = _sha(log_raw)
+        result["decision_log_sha256"] = hashes[str(log_path)]
         log_text = log_raw.decode("utf-8-sig")
         matches = list(DECISION_BLOCK.finditer(log_text))
         if len(matches) != 1:
             raise ValueError("decision_log:exactly_one_review_coverage_block_required")
         decisions = _json(matches[0].group(1))
         outside = log_text[:matches[0].start()] + log_text[matches[0].end():]
+        log = _DecisionLog(log_text, outside)
         result["decision_text_sha256"] = _sha(outside.encode("utf-8"))
         if not isinstance(decisions, dict) or decisions.get("schema") != "note-review-decisions/v1":
             raise ValueError("decision_log:schema_invalid")
@@ -316,7 +313,7 @@ def evaluate(draft: Path | None, policy: dict | None, *, base_dir: Path) -> dict
                 raise ValueError("decision_log:issue_id_duplicate")
             indexed[issue["id"]] = issue
         catalog_path, catalog_raw = read(policy.get("catalog"), base_dir, "catalog")
-        if _sha(catalog_raw) != policy["catalog_sha256"]:
+        if hashes[str(catalog_path)] != policy["catalog_sha256"]:
             raise ValueError("catalog:pin_mismatch")
         catalog = _json(catalog_raw)
         coverage = catalog.get("review_coverage") if isinstance(catalog, dict) else None
@@ -366,13 +363,13 @@ def evaluate(draft: Path | None, policy: dict | None, *, base_dir: Path) -> dict
         valid_source_hashes: set[str] = set()
         for source_id, source in current_sources.items():
             label = f"source/{source_id}"
-            _, raw = read(source["path"], catalog_path.parent, label)
-            if _sha(raw) != source["sha256"]:
+            source_path, raw = read(source["path"], catalog_path.parent, label)
+            if hashes[str(source_path)] == source["sha256"]:
+                valid_source_hashes.add(source_id)
+            else:
                 errors.append(f"{label}:hash_mismatch")
             source_text = raw.decode("utf-8-sig")
             source_texts[source_id] = source_text
-            if _sha(raw) == source["sha256"]:
-                valid_source_hashes.add(source_id)
             source_coverage = source.get("coverage")
             if not isinstance(source_coverage, dict) or source_coverage.get("status") != "confirmed":
                 errors.append(f"{label}:semantic_coverage_unknown")
@@ -445,12 +442,12 @@ def evaluate(draft: Path | None, policy: dict | None, *, base_dir: Path) -> dict
                                  and _sha(quote.encode("utf-8")) == evidence.get("sha256"))
                         if evidence.get("kind") == "author_statement":
                             valid = (valid and quote in outside and _quote_issue_matches(quote, issue_id)
-                                     and _complete_author_record(outside, quote)
+                                     and log.complete_author_record(quote)
                                      and _author_statement(quote, evidence.get("statement"), decision))
                         elif evidence.get("kind") == "recorded_decision_log":
                             valid = (valid and policy.get("allow_recorded_decisions") is True
                                      and evidence.get("evidence_level") == "recorded"
-                                     and _complete_heading_section(log_text, quote, issue_id)
+                                     and log.complete_heading_section(quote, issue_id)
                                      and _recorded_attributions(quote, decision, issue_id))
                             review_proof = evidence.get("verification")
                             if not valid or not isinstance(review_proof, dict):
@@ -458,7 +455,7 @@ def evaluate(draft: Path | None, policy: dict | None, *, base_dir: Path) -> dict
                             else:
                                 review_path, review_raw = read(review_proof.get("path"), log_path.parent, f"{issue_id}/decision_review")
                                 review = _json(review_raw)
-                                valid = (valid and _sha(review_raw) == review_proof.get("sha256")
+                                valid = (valid and hashes[str(review_path)] == review_proof.get("sha256")
                                          and isinstance(review, dict) and review.get("schema") == "note-review-verification/v1"
                                          and review.get("status") == "verified" and review.get("draft_sha256") == draft_hash
                                          and isinstance(review.get("issue_ids"), list) and issue_id in review["issue_ids"]
@@ -507,7 +504,7 @@ def evaluate(draft: Path | None, policy: dict | None, *, base_dir: Path) -> dict
                             raise ValueError("verification_missing")
                         path, raw = read(verification.get("path"), log_path.parent, f"{issue_id}/verification")
                         verified = _json(raw)
-                        if (_sha(raw) != verification.get("sha256") or not isinstance(verified, dict)
+                        if (hashes[str(path)] != verification.get("sha256") or not isinstance(verified, dict)
                                 or verified.get("schema") != "note-review-verification/v1"
                                 or verified.get("status") != "verified"
                                 or verified.get("draft_sha256") != draft_hash
@@ -550,7 +547,7 @@ def evaluate(draft: Path | None, policy: dict | None, *, base_dir: Path) -> dict
                     raise ValueError("applicability_base_unverified")
                 base_evidence = base_issue.get("decision_evidence")
                 base_quote = base_evidence.get("quote") if isinstance(base_evidence, dict) else None
-                if not _text(base_quote) or not _complete_heading_section(log_text, base_quote, by_id):
+                if not _text(base_quote) or not log.complete_heading_section(base_quote, by_id):
                     raise ValueError("applicability_base_section_unverified")
                 old_quotes = applicability.get("absent_quotes")
                 if (not isinstance(old_quotes, list) or not old_quotes
@@ -564,7 +561,7 @@ def evaluate(draft: Path | None, policy: dict | None, *, base_dir: Path) -> dict
                     raise ValueError("applicability_proof_missing")
                 proof_path, proof_raw = read(proof_value.get("path"), log_path.parent, f"{issue_id}/applicability")
                 base_path, _ = read(base_proof.get("path"), log_path.parent, f"{by_id}/verification")
-                proof_value_hash = _sha(proof_raw)
+                proof_value_hash = hashes[str(proof_path)]
                 receipt = _json(proof_raw)
                 if (proof_path != base_path or proof_value_hash != proof_value.get("sha256")
                         or proof_value_hash != base_proof.get("sha256") or not isinstance(receipt, dict)
@@ -589,8 +586,8 @@ def evaluate(draft: Path | None, policy: dict | None, *, base_dir: Path) -> dict
             except (OSError, ValueError, TypeError, KeyError, AttributeError):
                 state["errors"].append("applicability_unverified")
                 errors.append(f"{issue_id}:applicability_unverified")
-        result["selected_paths"].update({str(selected): str(actual) for selected, (actual, _) in captured.items()})
-        for selected, (actual, raw) in captured.items():
+        result["selected_paths"].update({str(selected): str(actual) for selected, (actual, _, _) in captured.items()})
+        for selected, (actual, raw, _) in captured.items():
             if selected.resolve(strict=True) != actual or actual.read_bytes() != raw:
                 errors.append("review_coverage:input_changed_during_check")
         if not errors:

@@ -14,7 +14,7 @@ Codex / Claude Code で使える、note 記事制作のスキルパッケージ�
 
 ![素材からNote下書き保存までの工程と、人が判断する公開停止線](assets/note-publishing-workflow.svg)
 
-パッケージ版: `0.3.48` ／ [MIT License](LICENSE)
+パッケージ版: `0.3.49` ／ [MIT License](LICENSE)
 
 ## 今どこで止まっているか
 
