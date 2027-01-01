@@ -14,7 +14,7 @@ Codex / Claude Code で使える、note 記事制作のスキルパッケージ�
 
 ![素材からNote下書き保存までの工程と、人が判断する公開停止線](assets/note-publishing-workflow.svg)
 
-パッケージ版: `0.3.46` ／ [MIT License](LICENSE)
+パッケージ版: `0.3.47` ／ [MIT License](LICENSE)
 
 ## 使い方: NPS として使う（3分）
 
@@ -173,7 +173,7 @@ python scripts/provenance_leak_check.py --scope changed
 <details>
 <summary>開発者向け：検査・生成・変更履歴</summary>
 
-- ローカルテスト: `python -m pytest -q`。CIの実行条件・対象OSは [.github/workflows/test.yml](.github/workflows/test.yml) を正本とし、全必須jobの合格を確認します。
+- ローカルテスト: `python -m pytest -q`（`requirements-dev.txt` を入れてあれば `-n auto` を足すと並列で動く）。CIの実行条件・対象OSは [.github/workflows/test.yml](.github/workflows/test.yml) を正本とし、全必須jobの合格を確認します。
 - 文書同期: `python scripts/docs_sync_check.py --base-ref origin/main`。再生成は `python scripts/render_readme.py`。
 - 版管理: `scripts/bump_package_version.py` による自動採番。
 - 公開本文の取得・差分確認: `scripts/fetch_note_body.js` / `scripts/note_diff_check.py`。

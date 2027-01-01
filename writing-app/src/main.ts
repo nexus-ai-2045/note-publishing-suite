@@ -24,6 +24,9 @@ import {
 } from "./api";
 import {
   parseBlocks,
+  isFaithful,
+  keepSpaces,
+  restoreSpaces,
   bindBaseline,
   serializeDocument,
   newId,
@@ -77,6 +80,26 @@ const Identity = Extension.create({
           "orderedList",
         ],
         attributes: { blockId: { default: null }, lineage: { default: null } },
+      },
+      {
+        types: ["bulletList", "orderedList"],
+        attributes: {
+          loose: {
+            default: false,
+            parseHTML: (e) => !!e.querySelector(":scope > li > p"),
+            renderHTML: () => ({}),
+          },
+        },
+      },
+      {
+        types: ["hardBreak"],
+        attributes: {
+          soft: {
+            default: false,
+            parseHTML: (e) => e.hasAttribute("data-soft"),
+            renderHTML: (a) => (a.soft ? { "data-soft": "" } : {}),
+          },
+        },
       },
     ];
   },
@@ -135,10 +158,15 @@ function mount() {
   }
   doc = parseBlocks(article.draft, article.blocks);
   const nodes: JSONContent[] = doc.pieces.map((p) => {
-    if (p.kind === "opaque")
-      return { type: "opaque", attrs: { blockId: p.id, raw: p.raw } };
-    const n = generateJSON(p.html, extensions).content![0];
-    return { ...n, attrs: { ...n.attrs, blockId: p.id } };
+    if (p.kind !== "opaque") {
+      const n = restoreSpaces(
+        generateJSON(keepSpaces(p.html), extensions).content![0],
+      );
+      if (isFaithful(p, n))
+        return { ...n, attrs: { ...n.attrs, blockId: p.id } };
+      p.kind = "opaque";
+    }
+    return { type: "opaque", attrs: { blockId: p.id, raw: p.raw } };
   });
   editor = new Editor({
     element: $("editor"),
@@ -753,36 +781,106 @@ $("reloadDraft").onclick = safe(async () => {
   }
   await mutate("reload_draft", { article_id: article?.id }, true);
 });
-let compared: {themeId:string; articleId:string; revision:number; hash:string; draft:string; blocks:Article["blocks"]; editVersion:number}|null=null;
+let compared: {
+  themeId: string;
+  articleId: string;
+  revision: number;
+  hash: string;
+  draft: string;
+  blocks: Article["blocks"];
+  editVersion: number;
+} | null = null;
 $("recover").onclick = safe(async () => {
-  const hadDirty=dirty;
+  const hadDirty = dirty;
   await mutate("recover", {});
-  if(hadDirty){dirty=true;conflicted=true;} else mount();
+  if (hadDirty) {
+    dirty = true;
+    conflicted = true;
+  } else mount();
   render();
-  notice(hadDirty?"中断した保存を巻き戻しました。編集中の本文は保持しています。比較してから保存してください。":"中断した保存を巻き戻し、正常な版を読み戻しました。");
+  notice(
+    hadDirty
+      ? "中断した保存を巻き戻しました。編集中の本文は保持しています。比較してから保存してください。"
+      : "中断した保存を巻き戻し、正常な版を読み戻しました。",
+  );
 });
-$("compareBuffer").onclick=safe(async()=>{
-  if(!theme||!article)throw new Error('記事を選択してください');
-  const themeId=theme.id,articleId=article.id,draft=currentMarkdown(),blocks=editorBlocks(),version=editVersion;
-  clearTimeout(timer);editor?.setEditable(false);
-  try{
-    const latest=await getTheme(themeId);const current=latest.articles.find(a=>a.id===articleId);
-    if(!current?.observed_draft_sha256)throw new Error('最新稿の版を確認できません');
-    theme=latest;article=current;compared={themeId,articleId,revision:latest.revision,hash:current.observed_draft_sha256,draft,blocks,editVersion:version};
-    $('latestVersion').textContent=current.draft;$('bufferVersion').textContent=draft;$('conflictComparison').hidden=false;
-    conflicted=true;dirty=true;render();
-  }catch(error){editor?.setEditable(true);throw error;}
+$("compareBuffer").onclick = safe(async () => {
+  if (!theme || !article) throw new Error("記事を選択してください");
+  const themeId = theme.id,
+    articleId = article.id,
+    draft = currentMarkdown(),
+    blocks = editorBlocks(),
+    version = editVersion;
+  clearTimeout(timer);
+  editor?.setEditable(false);
+  try {
+    const latest = await getTheme(themeId);
+    const current = latest.articles.find((a) => a.id === articleId);
+    if (!current?.observed_draft_sha256)
+      throw new Error("最新稿の版を確認できません");
+    theme = latest;
+    article = current;
+    compared = {
+      themeId,
+      articleId,
+      revision: latest.revision,
+      hash: current.observed_draft_sha256,
+      draft,
+      blocks,
+      editVersion: version,
+    };
+    $("latestVersion").textContent = current.draft;
+    $("bufferVersion").textContent = draft;
+    $("conflictComparison").hidden = false;
+    conflicted = true;
+    dirty = true;
+    render();
+  } catch (error) {
+    editor?.setEditable(true);
+    throw error;
+  }
 });
-$('cancelComparison').onclick=()=>{compared=null;$('conflictComparison').hidden=true;editor?.setEditable(true);notice('編集内容を保持しています。最新稿は変更していません。');};
-$('applyBuffer').onclick=safe(async()=>{
-  if(!compared||editVersion!==compared.editVersion)throw new Error('編集内容が変わりました。もう一度比較してください');
-  const pending=compared;
-  try{
-    const saved=await action(pending.themeId,'resolve_draft',{article_id:pending.articleId,draft:pending.draft,blocks:pending.blocks,expected_draft_sha256:pending.hash},pending.revision);
-    const selected=saved.articles.find(a=>a.id===pending.articleId);
-    if(selected?.draft!==pending.draft)throw new Error('保存後の本文が一致しません。編集を保持しています。');
-    theme=saved;article=selected;compared=null;dirty=false;conflicted=false;$('conflictComparison').hidden=true;mount();render();notice('比較した本文を保存し、読み戻しました。');
-  }catch(error){compared=null;dirty=true;conflicted=true;editor?.setEditable(true);throw error;}
+$("cancelComparison").onclick = () => {
+  compared = null;
+  $("conflictComparison").hidden = true;
+  editor?.setEditable(true);
+  notice("編集内容を保持しています。最新稿は変更していません。");
+};
+$("applyBuffer").onclick = safe(async () => {
+  if (!compared || editVersion !== compared.editVersion)
+    throw new Error("編集内容が変わりました。もう一度比較してください");
+  const pending = compared;
+  try {
+    const saved = await action(
+      pending.themeId,
+      "resolve_draft",
+      {
+        article_id: pending.articleId,
+        draft: pending.draft,
+        blocks: pending.blocks,
+        expected_draft_sha256: pending.hash,
+      },
+      pending.revision,
+    );
+    const selected = saved.articles.find((a) => a.id === pending.articleId);
+    if (selected?.draft !== pending.draft)
+      throw new Error("保存後の本文が一致しません。編集を保持しています。");
+    theme = saved;
+    article = selected;
+    compared = null;
+    dirty = false;
+    conflicted = false;
+    $("conflictComparison").hidden = true;
+    mount();
+    render();
+    notice("比較した本文を保存し、読み戻しました。");
+  } catch (error) {
+    compared = null;
+    dirty = true;
+    conflicted = true;
+    editor?.setEditable(true);
+    throw error;
+  }
 });
 
 window.addEventListener("beforeunload", (e) => {

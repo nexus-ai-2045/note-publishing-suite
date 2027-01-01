@@ -2,12 +2,19 @@ import MarkdownIt from "markdown-it";
 import type { JSONContent } from "@tiptap/core";
 import type { Block } from "./api";
 const md = new MarkdownIt({ html: true, breaks: false });
+// URLの日本語を符号へ書き換えず、原稿の字のまま保つ
+md.normalizeLink = (url: string) => url;
+// [語] がリンクになるかを、原稿の末尾などにある定義に照らして決める。parseBlocks が今の原稿の物へ替える
+let env: { references?: Record<string, unknown> } = {};
+// 原稿の改行を、行末に空白2つを置く改行と区別して画面へ渡す
+md.renderer.rules.softbreak = () => "<br data-soft>";
 export type Piece = {
   id: string;
   raw: string;
   prefix: string;
   kind: string;
   html: string;
+  shape: string;
   baseline?: string;
 };
 export type MarkdownDocument = {
@@ -38,7 +45,8 @@ export function parseBlocks(
     }
   }
   const remainder = source.slice(offsets[start]);
-  const tokens = md.parse(remainder, {});
+  env = {};
+  const tokens = md.parse(remainder, env);
   const pieces: Piece[] = [];
   let cursor = 0;
   const used = new Set<string>();
@@ -96,8 +104,9 @@ export function parseBlocks(
       prefix: remainder.slice(cursor, from),
       kind: safe ? "supported" : "opaque",
       html: safe
-        ? md.renderer.render(tokens.slice(i, last + 1), md.options, {})
+        ? md.renderer.render(tokens.slice(i, last + 1), md.options, env)
         : "",
+      shape: safe ? shape(tokens.slice(i, last + 1)) : "",
     });
     cursor = to;
     i = last;
@@ -133,73 +142,185 @@ export function bindBaseline(doc: MarkdownDocument, nodes: JSONContent[]) {
     if (p) p.baseline = signature(n);
   });
 }
-function inline(n: JSONContent): string {
-  if (n.type === "hardBreak") return "  \n";
-  if (n.type === "text") {
-    let s = (n.text || "").replace(/([\\`*_[\]<>])/g, "\\$1");
-    for (const m of n.marks || []) {
-      if (m.type === "bold") s = `**${s}**`;
-      if (m.type === "italic") s = `*${s}*`;
-      if (m.type === "link")
-        s = `[${s}](${String(m.attrs?.href || "").replace(/\)/g, "%29")})`;
-    }
-    return s;
-  }
-  return (n.content || []).map(inline).join("");
+type Mark = { type: string; attrs?: Record<string, any> };
+const sameMark = (a: Mark, b: Mark) =>
+  a.type === b.type && JSON.stringify(a.attrs) === JSON.stringify(b.attrs);
+function wrap(mark: Mark, s: string): string {
+  if (mark.type === "bold") return `**${s}**`;
+  if (mark.type === "italic") return `*${s}*`;
+  if (mark.type !== "link") return s;
+  const title = mark.attrs?.title
+    ? ` "${String(mark.attrs.title).replace(/(["\\])/g, "\\$1")}"`
+    : "";
+  let href = String(mark.attrs?.href || "");
+  if (!/^[^()]*(\([^()]*\)[^()]*)*$/.test(href))
+    href = href.replace(/\)/g, "%29");
+  if (/\s/.test(href)) href = `<${href}>`;
+  return `[${s}](${href}${title})`;
 }
+/** 同じ装飾が続く範囲を1組の記号で包む。 */
+function inlines(nodes: JSONContent[], escape: boolean): string {
+  let out = "";
+  for (let i = 0; i < nodes.length;) {
+    const n = nodes[i];
+    const marks = (n.marks || []) as Mark[];
+    if (!marks.length) {
+      if (n.type === "hardBreak") out += n.attrs?.soft ? "\n" : "  \n";
+      else if (escape) out += (n.text || "").replace(/([\\`*_[\]<>])/g, "\\$1");
+      else out += n.text || "";
+      i++;
+      continue;
+    }
+    const run = (mark: Mark) => {
+      let end = i;
+      while (nodes[end]?.marks?.some((m) => sameMark(m as Mark, mark))) end++;
+      return end;
+    };
+    const mark = marks.reduce((a, b) => (run(b) > run(a) ? b : a));
+    const end = run(mark);
+    const inner = nodes.slice(i, end).map((x) => ({
+      ...x,
+      marks: x.marks!.filter((m) => !sameMark(m as Mark, mark)),
+    }));
+    out += wrap(mark, inlines(inner, escape));
+    i = end;
+  }
+  return out;
+}
+/** 表示の中身だけを並べる。同じ装飾の範囲をどう区切って書いたかは問わない。 */
+function shape(tokens: any[]): string {
+  const out: [string, string][] = [];
+  const put = (text: string, marks: string) => {
+    const last = out.at(-1);
+    if (last && last[1] === marks) last[0] += text;
+    else out.push([text, marks]);
+  };
+  for (const t of tokens) {
+    if (t.type !== "inline") {
+      put(
+        t.type +
+          (t.hidden ? " tight" : "") +
+          t.tag +
+          JSON.stringify(t.attrs) +
+          t.content,
+        "block",
+      );
+      continue;
+    }
+    const open: string[] = [];
+    for (const c of t.children) {
+      if (c.nesting === 1) open.push(c.tag + JSON.stringify(c.attrs));
+      else if (c.nesting === -1) open.pop();
+      else if (c.type !== "text" || c.content)
+        put(
+          c.type === "text" ? c.content : `<${c.type}>${c.content}`,
+          [...new Set(open)].sort().join(),
+        );
+    }
+  }
+  return JSON.stringify(out);
+}
+const shapeOf = (markdown: string) => shape(md.parse(markdown, env));
+/** 記号の打ち消しは、外すと意味が変わる段落だけに付ける。URLの _ などを書き換えない。 */
+function inline(n: JSONContent): string {
+  const nodes = n.content || [];
+  const escaped = inlines(nodes, true);
+  const plain = inlines(nodes, false);
+  const text = shapeOf(plain) === shapeOf(escaped) ? plain : escaped;
+  const isParagraph =
+    md.parse(text, env).filter((t) => t.level === 0).length === 2 &&
+    md.parse(text, env)[0].type === "paragraph_open";
+  // 2行目からの頭の記号が、箇条書きや見出しに化けないようにする
+  return isParagraph
+    ? text
+    : text
+        .replace(/(\n {0,3})([-+#=~|])/g, "$1\\$2")
+        .replace(/(\n {0,3}\d+)([.)])/g, "$1\\$2");
+}
+/** 見出しは1行にしか書けないので、中の改行は空白にする。 */
+const heading = (n: JSONContent): JSONContent => ({
+  ...n,
+  content: n.content?.map((c) =>
+    c.type === "hardBreak" ? { type: "text", text: " ", marks: c.marks } : c,
+  ),
+});
+/** 画面の部品は続いた空白を1つに縮めるので、読み込む間だけ別の字に替える。 */
+export const keepSpaces = (html: string) =>
+  html.replace(/ {2,}(?=[^<>]*<)/g, (s) => "\uE000".repeat(s.length));
+export const restoreSpaces = <T>(node: T): T =>
+  JSON.parse(JSON.stringify(node).replaceAll("\uE000", " "));
 export function nodeMarkdown(n: JSONContent): string {
   if (n.type === "heading")
-    return "#".repeat(n.attrs?.level || 1) + " " + inline(n);
+    return "#".repeat(n.attrs?.level || 1) + " " + inline(heading(n));
   if (n.type === "paragraph") return inline(n);
   if (n.type === "blockquote")
     return (n.content || [])
       .map(nodeMarkdown)
       .join("\n\n")
       .split("\n")
-      .map((l) => "> " + l)
+      .map((l) => (l ? "> " + l : ">"))
       .join("\n");
-  if (n.type === "bulletList" || n.type === "orderedList")
-    return (n.content || [])
+  if (n.type === "bulletList" || n.type === "orderedList") {
+    const items = n.content || [];
+    const loose =
+      n.attrs?.loose ||
+      items.some((item) =>
+        item.content?.some(
+          (c, i, all) => c.type === "paragraph" && all[i - 1]?.type === c.type,
+        ),
+      );
+    const gap = loose ? "\n\n" : "\n";
+    return items
       .map((item, i) => {
         const marker =
-          n.type === "bulletList" ? "- " : `${(n.attrs?.start || 1) + i}. `;
+          n.type === "bulletList" ? "- " : `${(n.attrs?.start ?? 1) + i}. `;
         return (
           marker +
           (item.content || [])
             .map(nodeMarkdown)
-            .join("\n\n")
-            .replace(/\n/g, "\n" + " ".repeat(marker.length))
+            .join(gap)
+            .replace(/\n(?!\n)/g, "\n" + " ".repeat(marker.length))
         );
       })
-      .join("\n");
+      .join(gap);
+  }
   return inline(n);
 }
+/** 画面の内容を書き戻しても、元の原稿と同じ表示になるか。ならない物（引用の中の表など）は編集させない。 */
+export const isFaithful = (piece: Piece, node: JSONContent) =>
+  shapeOf(nodeMarkdown(node)) === piece.shape;
 export function serializeDocument(
   doc: MarkdownDocument,
   nodes: JSONContent[],
 ): string {
   const seen = new Set<string>();
   let out = doc.frontmatter;
+  let previous = -1;
   for (const n of nodes) {
     const id = n.attrs?.blockId;
     const p = !seen.has(id) ? doc.pieces.find((p) => p.id === id) : undefined;
     seen.add(id);
-    if (p && (p.kind === "opaque" || p.baseline === signature(n))) {
-      out += p.prefix + p.raw;
-      continue;
-    }
-    const body = nodeMarkdown(n).replace(/\n/g, doc.eol);
-    const separation = p
-      ? p.prefix
-      : !out || out.endsWith(doc.eol + doc.eol)
+    const position = p ? doc.pieces.indexOf(p) : -1;
+    const blank =
+      !out || out.endsWith(doc.eol + doc.eol)
         ? ""
         : out.endsWith(doc.eol)
           ? doc.eol
           : doc.eol + doc.eol;
-    out +=
-      separation +
-      body +
-      (p?.raw.endsWith(doc.eol) ? doc.eol : doc.eol + doc.eol);
+    // 元の並びのままなら元の間隔、動かした・足した・間を消した所は空行で分ける
+    const separation =
+      p && position === previous + 1
+        ? p.prefix
+        : blank + (p?.prefix || "").replace(/^(\r?\n)+/, "");
+    previous = p ? position : NaN;
+    if (p && (p.kind === "opaque" || p.baseline === signature(n))) {
+      out += separation + p.raw;
+      continue;
+    }
+    const body = nodeMarkdown(n).replace(/\n/g, doc.eol);
+    // 全角空白や改行しない空白は本文に残る。行末の区切りだけを戻す。
+    const ending = p ? (p.raw.match(/[ \t\r\n]*$/)?.[0] ?? "") : doc.eol + doc.eol;
+    out += separation + body + ending;
   }
   return out + doc.tail;
 }

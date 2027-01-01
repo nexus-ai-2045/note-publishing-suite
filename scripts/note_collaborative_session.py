@@ -113,6 +113,52 @@ def _local_file(root: Path, value: str) -> Path:
     return lexical
 
 
+def _difference(value: str, base: str) -> list:
+    """base と前後が同じ所を長さだけにする。[前の長さ, 後ろの長さ, 間の文字]"""
+    def shared(limit, same):
+        low, high = 0, limit
+        while low < high:
+            middle = (low + high + 1) // 2
+            low, high = (middle, high) if same(middle) else (low, middle - 1)
+        return low
+    limit = min(len(value), len(base))
+    head = shared(limit, lambda n: value[:n] == base[:n])
+    tail = shared(limit - head, lambda n: value[len(value) - n:] == base[len(base) - n:])
+    return [head, tail, value[head:len(value) - tail]]
+
+
+_FRAME_TEXTS = ("draft", "skeleton", "blocks")
+
+
+def _pack_frame(frame: dict, above: dict) -> dict:
+    """戻す時の版を、1つ後の版（一番上は今の本文）との差だけにする。全文を版の数だけ残すと、保存のたびに遅くなる。"""
+    if "packed" in frame:
+        return frame
+    packed = {key: _difference(_frame_text(frame[key]), _frame_text(above[key])) for key in _FRAME_TEXTS}
+    return {"packed": packed, "sha256": _frame_sha(frame), "proposal_statuses": frame["proposal_statuses"]}
+
+
+def _unpack_frame(frame: dict, above: dict) -> dict:
+    if "packed" not in frame:
+        return frame  # 0.3.46 までの、全文を持つ形
+    out = {"proposal_statuses": frame["proposal_statuses"]}
+    for key in _FRAME_TEXTS:
+        head, tail, middle = frame["packed"][key]
+        base = _frame_text(above[key])
+        out[key] = json.loads(base[:head] + middle + base[len(base) - tail:])
+    if _frame_sha(out) != frame["sha256"]:
+        raise SessionError("戻す履歴を元の本文に戻せません", "corrupt_state")
+    return out
+
+
+def _frame_text(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True)
+
+
+def _frame_sha(frame: dict) -> str:
+    return _sha(_frame_text([frame[key] for key in _FRAME_TEXTS]).encode("utf-8"))
+
+
 class SessionStore:
     """テーマごとの JSON 状態と記事別 Markdown を原子的に保存する。"""
 
@@ -273,9 +319,17 @@ class SessionStore:
                 raise SessionError("保存原資料が変更されています", "source_corrupt")
         return value
 
+    @staticmethod
+    def _open_history(state: dict) -> None:
+        """変更の前に、戻す履歴の一番上を全文へ戻す。0.3.46 までの全文を持つ形は、ここで下の版まで詰める。"""
+        for article in state["articles"]:
+            for stack in filter(None, (article.get("_undo"), article.get("_redo"))):
+                stack[:] = [*map(_pack_frame, stack[:-1], stack[1:]), _unpack_frame(stack[-1], article)]
+
     def _public(self, state: dict[str, Any]) -> dict[str, Any]:
-        out = copy.deepcopy(state)
-        out.pop("_expected_disk_hashes", None)
+        hidden = {"_undo", "_redo", "_draft_sha256", "_feedback", "_expected_disk_hashes"}
+        articles = [{key: value for key, value in article.items() if key not in hidden} for article in state["articles"]]
+        out = copy.deepcopy({**{key: value for key, value in state.items() if key not in hidden}, "articles": articles})
         source_hash = _sha(_json({"messages": state["messages"], "sources": state["sources"]}))
         by_id = {a["id"]: a for a in state["articles"]}
         for proposal in out.get("proposals", []):
@@ -286,9 +340,6 @@ class SessionStore:
                     or _sha(article["draft"].encode()) != article["_draft_sha256"]):
                 proposal["status"] = "stale"
                 proposal["stale_reason"] = "提案後に本文・構成・対話が更新されました"
-        for article in out.get("articles", []):
-            article.pop("_undo", None); article.pop("_redo", None); article.pop("_draft_sha256", None)
-        out.pop("_feedback", None)
         return out
 
     def list_themes(self) -> list[dict[str, Any]]:
@@ -321,7 +372,7 @@ class SessionStore:
             state = self._read(theme_id)
             conflicts = []
             for article in state.get("articles", []):
-                path = self._draft_path(theme_id, article["id"])
+                path = self._draft_path(state, article["id"])
                 if path.exists() and article.get("_draft_sha256") != _sha(path.read_bytes()):
                     conflicts.append({"article_id": article["id"], "kind": "external_edit", "path": str(path)})
                 article["draft"] = path.read_bytes().decode("utf-8") if path.exists() else article.get("draft", "")
@@ -330,13 +381,11 @@ class SessionStore:
             return out
         return self._settled(read)
 
-    def _draft_path(self, theme_id: str, article_id: str) -> Path:
-        record = self._theme_path(theme_id)
-        if record.exists():
-            state = json.loads(record.read_text(encoding="utf-8"))
-            selected = next((a for a in state.get("articles", []) if a["id"] == article_id), None)
-            if selected and selected.get("draft_path"):
-                return _inside(self._dirs["drafts"], self._dirs["drafts"] / selected["draft_path"])
+    def _draft_path(self, state: dict, article_id: str) -> Path:
+        theme_id = state["id"]
+        selected = next((a for a in state["articles"] if a["id"] == article_id), None)
+        if selected and selected.get("draft_path"):
+            return _inside(self._dirs["drafts"], self._dirs["drafts"] / selected["draft_path"])
         return _inside(self._dirs["drafts"], self._dirs["drafts"] / "_themes" / _safe(theme_id, "theme_id") / f"{_safe(article_id, 'article_id')}.md")
 
     def _source_path(self, theme_id: str, source_id: str) -> Path:
@@ -386,11 +435,19 @@ class SessionStore:
             raise SessionError("保存済み対話の内容が一致しません", "conversation_corrupt")
         planned[conversation_path] = conversation
         state["conversation_ref"] = {"path": str(conversation_path.relative_to(self._workspace)), "sha256": conversation_sha}
+        for article in state["articles"]:
+            for key in ("_undo", "_redo"):
+                if article.get(key):
+                    article[key][-1] = _pack_frame(article[key][-1], article)
         planned[state_path] = _json(state)
-        all_writes = list(planned.items())
-        for path, _ in all_writes:
+        all_writes = []
+        for path, data in planned.items():
             _local_file(self._workspace, str(path))
-            backups.setdefault(path, path.read_bytes() if path.exists() else None)
+            old = path.read_bytes() if path.exists() else None
+            if old == data and not path.is_relative_to(self._dirs["drafts"]):
+                continue  # 中身の名前で残す控えなど、もう同じ物がある
+            all_writes.append((path, data))
+            backups.setdefault(path, old)
         for path in deletes:
             _local_file(self._workspace, str(path))
             backups.setdefault(path, path.read_bytes() if path.exists() else None)
@@ -470,23 +527,27 @@ class SessionStore:
             stage = Path(temporary)
             dirs = {name: stage / name for name in ("feedback", "sources", "drafts")}
             for directory in dirs.values(): directory.mkdir()
-            if live.exists():
+            if any(not path.is_dir() or path.is_symlink() for path in live.rglob("*")):  # 復旧の後は空のフォルダーだけが残る
                 previous, _ = _FEEDBACK.read_feedback_record(self._dirs, article_id)
                 replacing = {entry["evidence_ref"] for entry in entries}
                 entries = [entry for entry in previous["entries"]
                            if entry.get("scope") == "future" and entry["decision"] == "adopted"
                            and entry["evidence_ref"] not in replacing] + entries
-                for old in live.rglob("*"):
-                    checked = _local_file(self._feedback, str(old))
-                    if checked.is_file():
-                        target = dirs["feedback"] / article_id / old.relative_to(live)
-                        target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(checked.read_bytes())
+                for folder, _, _ in os.walk(live):
+                    if any(entry.is_symlink() for entry in os.scandir(folder)):
+                        raise SessionError("symlinkを経由するpathは使えません", "symlink_path")
             source = dirs["sources"] / "conversation.json"
             source.write_bytes(_json({"theme_id": state["id"], "messages": state["messages"],
                                       "sources": state["sources"]}))
             prior = dirs["sources"] / "prior.md"
             prior.write_text(before, encoding="utf-8")
             draft = dirs["drafts"] / "current.md"; draft.write_text(current, encoding="utf-8")
+            # 積み重なる控えは写さない。writer が読む、直前の記録と同じ中身の snapshot だけを渡す。
+            for name in ("feedback.json", "note-vs-local-diff.md",
+                         *(f"snapshots/{_sha(path.read_bytes())}.txt" for path in (source, prior, draft))):
+                if (live / name).is_file():
+                    target = dirs["feedback"] / article_id / name
+                    target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes((live / name).read_bytes())
             _FEEDBACK.record_feedback(dirs, article_id, source, draft, prior, entries,
                                       conversation_id="nps-theme:" + state["id"],
                                       allow_empty_working_drafts=True)
@@ -511,6 +572,7 @@ class SessionStore:
                     return {"id": theme_id, "recovered": True, "created": False}
                 return self.get_theme(theme_id)
             state = self._read(theme_id)
+            self._open_history(state)
             if type(expected_revision) is not int or expected_revision != state["revision"]:
                 raise SessionError("対話または原稿が更新されています。最新状態を取得してください", "stale")
             if action not in {"add_message", "add_source", "create_article", "open_article", "add_comment", "reload_draft", "resolve_draft"}:
@@ -518,7 +580,7 @@ class SessionStore:
                 for article in state["articles"]:
                     if article["id"] not in targets:
                         continue
-                    path = self._draft_path(theme_id, article["id"])
+                    path = self._draft_path(state, article["id"])
                     if not path.exists() or _sha(path.read_bytes()) != article["_draft_sha256"]:
                         raise SessionError("外部で本文が変わりました。reload_draftで読込み直してください", "external_edit")
                     state.setdefault("_expected_disk_hashes", {})[str(path)] = article["_draft_sha256"]
@@ -542,10 +604,10 @@ class SessionStore:
             elif action == "create_article":
                 aid = _safe(payload.get("article_id") or f"article-{len(state['articles'])+1}", "article_id")
                 if any(a["id"] == aid for a in state["articles"]): raise SessionError("同じ記事が既にあります", "already_exists")
-                if self._draft_path(theme_id, aid).exists():
+                if self._draft_path(state, aid).exists():
                     raise SessionError("その保存先には既存の原稿があります。open_articleで接続してください", "already_exists")
                 state["articles"].append({"id": aid, "title": str(payload.get("title") or aid), "revision": 0, "draft": "", "blocks": [], "skeleton": {"sections": []}, "_undo": [], "_redo": [], "_draft_sha256": _sha(b"")})
-                if not dry_run: writes.append((self._draft_path(theme_id, aid), b""))
+                if not dry_run: writes.append((self._draft_path(state, aid), b""))
             elif action == "open_article":
                 raw_path = payload.get("draft_path")
                 if not isinstance(raw_path, str):
@@ -555,8 +617,8 @@ class SessionStore:
                     raise SessionError("採用したdrafts内のMarkdown原稿を指定してください", "invalid_draft")
                 for other in self.list_themes():
                     existing = self._read(other["id"])
-                    if any(path.samefile(self._draft_path(other["id"], a["id"]))
-                           for a in existing["articles"] if self._draft_path(other["id"], a["id"]).exists()):
+                    if any(path.samefile(self._draft_path(existing, a["id"]))
+                           for a in existing["articles"] if self._draft_path(existing, a["id"]).exists()):
                         raise SessionError("その原稿は既にテーマへ接続されています", "already_open")
                 aid = _safe(payload.get("article_id") or f"article-{len(state['articles'])+1}", "article_id")
                 if any(a["id"] == aid for a in state["articles"]):
@@ -621,8 +683,22 @@ class SessionStore:
                 "proposal_statuses": {p["id"]: p["status"] for p in state["proposals"]
                                       if p["article_id"] == article["id"]}}
 
+    @staticmethod
+    def _push(stack: list[dict], frame: dict) -> None:
+        """一番上の版だけ全文で持ち、下は1つ上との差で持つ。"""
+        if stack:
+            stack[-1] = _pack_frame(stack[-1], frame)
+        stack.append(frame)
+
+    @staticmethod
+    def _pop(stack: list[dict]) -> dict:
+        frame = stack.pop()
+        if stack:
+            stack[-1] = _unpack_frame(stack[-1], frame)
+        return frame
+
     def _remember(self, state: dict, article: dict) -> None:
-        article.setdefault("_undo", []).append(self._frame(state, article))
+        self._push(article.setdefault("_undo", []), self._frame(state, article))
         article["_redo"] = []
 
     def _article_action(self, state, theme_id, action, p, writes, dry):
@@ -635,14 +711,14 @@ class SessionStore:
         changed = False
         if action in {"save_draft", "reload_draft", "resolve_draft"}:
             if action == "resolve_draft":
-                path = self._draft_path(theme_id, aid)
+                path = self._draft_path(state, aid)
                 actual = path.read_bytes()
                 if p.get("expected_draft_sha256") != _sha(actual):
                     raise SessionError("比較後に原稿が変わりました。もう一度比較してください", "stale")
                 before = actual.decode("utf-8")
                 article["draft"] = before
                 state.setdefault("_expected_disk_hashes", {})[str(path)] = _sha(actual)
-            draft = p.get("draft") if action != "reload_draft" else self._draft_path(theme_id, aid).read_bytes().decode("utf-8")
+            draft = p.get("draft") if action != "reload_draft" else self._draft_path(state, aid).read_bytes().decode("utf-8")
             if not isinstance(draft, str):
                 raise SessionError("本文は文字列で指定してください")
             if len(draft.encode()) > 900_000:
@@ -760,7 +836,7 @@ class SessionStore:
             article["revision"] += 1
             article["_draft_sha256"] = _sha(article["draft"].encode())
             if not dry and action != "reload_draft":
-                writes.append((self._draft_path(theme_id, aid), article["draft"].encode()))
+                writes.append((self._draft_path(state, aid), article["draft"].encode()))
             for comment in state["comments"]:
                 if comment["article_id"] == aid and comment["quote"]:
                     comment["status"] = "open" if comment["quote"] in article["draft"] else "detached"
@@ -778,8 +854,8 @@ class SessionStore:
             raise SessionError("戻せる履歴がありません", "history_empty")
         before = article["draft"]
         previous_statuses = {p["id"]: p["status"] for p in state["proposals"] if p["article_id"] == aid}
-        target.append(self._frame(state, article))
-        frame = source.pop()
+        self._push(target, self._frame(state, article))
+        frame = self._pop(source)
         for key in ("draft", "skeleton", "blocks"):
             article[key] = frame[key]
         for proposal in state["proposals"]:
@@ -808,7 +884,7 @@ class SessionStore:
                                     "evidence_ref": f"nps-session:{state['id']}:proposal:{proposal['id']}",
                                     "scope": "future", "profile_binding": proposal.get("profile_binding"),
                                     "target": proposal["target"]})
-            writes = [(self._draft_path(state["id"], aid), article["draft"].encode())]
+            writes = [(self._draft_path(state, aid), article["draft"].encode())]
             writes.extend(self._feedback_writes(state, article, entries, before))
             self._commit(state, writes=writes)
         return self._public(state)

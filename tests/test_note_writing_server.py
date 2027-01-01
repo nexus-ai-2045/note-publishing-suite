@@ -34,7 +34,7 @@ def app(tmp_path):
                 "changes": [{"before": "静かに", "after": "ゆっくり", "intent": "言い回しを確認"}]}
     store = server_module.CORE.SessionStore(settings)
     server = server_module.WritingServer(store, ui_root=ui, provider=provider)
-    thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+    thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True); thread.start()
     yield server, tmp_path
     server.shutdown(); server.server_close(); thread.join(timeout=2)
 

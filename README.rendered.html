@@ -117,7 +117,7 @@
 <p><strong>記事の企画から下書き保存までを支援。公開は、人が決める。</strong></p>
 <p>Codex / Claude Code で使える、note 記事制作のスキルパッケージです。メモ、会話、資料から本人の言葉を生かした原稿を作り、読書用プレビュー・公開前検査・Note エディタ反映を支援します。</p>
 <p><img src="assets/note-publishing-workflow.svg" alt="素材からNote下書き保存までの工程と、人が判断する公開停止線" loading="lazy"></p>
-<p>パッケージ版: <code>0.3.46</code> ／ <a href="LICENSE">MIT License</a></p>
+<p>パッケージ版: <code>0.3.47</code> ／ <a href="LICENSE">MIT License</a></p>
 <h2>使い方: NPS として使う（3分）</h2>
 <p>必要なものは POSIX sh、Python、git と Codex または Claude Code です。Windows は PowerShell も使えます。</p>
 <h3>1. 取る・確かめる</h3>
@@ -228,7 +228,7 @@ python scripts/provenance_leak_check.py --scope changed</code></pre>
 <details>
 <summary>開発者向け：検査・生成・変更履歴</summary>
 <ul>
-<li>ローカルテスト: <code>python -m pytest -q</code>。CIの実行条件・対象OSは <a href=".github/workflows/test.yml">.github/workflows/test.yml</a> を正本とし、全必須jobの合格を確認します。</li>
+<li>ローカルテスト: <code>python -m pytest -q</code>（<code>requirements-dev.txt</code> を入れてあれば <code>-n auto</code> を足すと並列で動く）。CIの実行条件・対象OSは <a href=".github/workflows/test.yml">.github/workflows/test.yml</a> を正本とし、全必須jobの合格を確認します。</li>
 <li>文書同期: <code>python scripts/docs_sync_check.py --base-ref origin/main</code>。再生成は <code>python scripts/render_readme.py</code>。</li>
 <li>版管理: <code>scripts/bump_package_version.py</code> による自動採番。</li>
 <li>公開本文の取得・差分確認: <code>scripts/fetch_note_body.js</code> / <code>scripts/note_diff_check.py</code>。</li>

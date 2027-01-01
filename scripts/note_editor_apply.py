@@ -63,22 +63,6 @@ def has_figure_exact(url: str, have: list[str]) -> bool:
     return any((item or "").rstrip("/") == needle for item in have)
 
 
-def remaining_url_paragraphs(paragraphs: list[str], figure_srcs: list[str]) -> list[str]:
-    have = {(item or "").rstrip("/") for item in figure_srcs}
-    seen: set[str] = set()
-    leftover: list[str] = []
-    for raw in paragraphs:
-        url = (raw or "").strip()
-        if not url.startswith("http"):
-            continue
-        key = url.rstrip("/")
-        if key in have or key in seen:
-            continue
-        seen.add(key)
-        leftover.append(url)
-    return leftover
-
-
 def click_rect_is_visible(rect: dict, margin: int = 40) -> bool:
     inner_h = int(rect.get("innerH") or 0)
     y = int(rect.get("y") or -1)

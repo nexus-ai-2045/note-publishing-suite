@@ -10,6 +10,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_VERIFICATION = "python -m pytest scripts/test_skill_integration.py tests -q"
 
 
 def read(path: str) -> str:
@@ -126,11 +127,7 @@ def main() -> int:
     parser.add_argument("--part", choices=["patch", "minor", "major"], default="patch")
     parser.add_argument("--date", default=dt.date.today().isoformat())
     parser.add_argument("--change", action="append", required=True)
-    parser.add_argument(
-        "--verification",
-        action="append",
-        default=["python -m pytest scripts/test_skill_integration.py tests -q"],
-    )
+    parser.add_argument("--verification", action="append", help=f"省略時は {DEFAULT_VERIFICATION}")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -138,7 +135,7 @@ def main() -> int:
         args.part,
         args.date,
         args.change,
-        args.verification,
+        args.verification or [DEFAULT_VERIFICATION],
         args.dry_run,
     )
     print("version_bump=ok")

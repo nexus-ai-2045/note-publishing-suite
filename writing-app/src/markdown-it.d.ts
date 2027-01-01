@@ -3,6 +3,8 @@ declare module "markdown-it" {
     constructor(options?: any);
     options: any;
     renderer: any;
+    normalizeLink: (url: string) => string;
     parse(source: string, env: any): any[];
+    render(source: string): string;
   }
 }

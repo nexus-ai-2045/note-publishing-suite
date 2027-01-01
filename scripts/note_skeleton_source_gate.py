@@ -17,7 +17,6 @@ COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 PARAGRAPH_ID = re.compile(r"<!--\s*paragraph-id:\s*([a-z0-9][a-z0-9-]*)\s*-->")
 PROVENANCE_COMMENT = re.compile(r"<!--\s*provenance-label:\s*[^>]*-->")
 REF_LINE = re.compile(r"^(.*):(\d+)(?:-\d+)?$")
-NPS_HEADING = re.compile(r"^(#{1,6})\s+(.+)$")
 NPS_LINK_TARGET = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 
 
