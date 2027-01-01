@@ -26,6 +26,7 @@ jobs:
   writing-ui:
     name: 共同執筆画面の検査
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: writing-app
@@ -87,6 +88,7 @@ jobs:
   package-smoke:
     name: package-smoke
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: nps
@@ -150,6 +152,7 @@ jobs:
   windows-installer-smoke:
     name: windows-installer-smoke
     runs-on: windows-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: nps
@@ -216,6 +219,7 @@ jobs:
     # PR 専用。push/dispatch では不要で、並列キャンセルの誤 fail を避ける。
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -281,6 +285,7 @@ jobs:
     if: always()
     needs: [writing-ui, package-smoke, windows-installer-smoke, macos-smoke, docs-sync]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - run: |
           test "${{ needs.writing-ui.result }}" = success

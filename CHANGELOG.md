@@ -19,6 +19,20 @@
 - `python -m pytest tests/test_note_publication_lifecycle.py tests/test_note_work_packet_check.py tests/test_publication_lifecycle_workflow.py tests/test_note_workflow_gate.py -q`
 - 実観測の真正性、外部操作の成功、他端末での稼働はローカルJSONの検査だけでは保証しない。公開・配布は別承認。
 
+## 0.3.50
+
+日付: 2027-01-02
+
+変更:
+- 自動検査の job に30分の上限を付けた。処理が止まっても、既定の6時間まで動き続けない。道具の使い方と動きは変わらない。
+
+検証:
+- `python -m pytest -q`
+
+公開境界:
+- Note 投稿、予約投稿、SNS 共有、外部告知は未実行。
+- GitHub リリース作成、タグ作成、リポジトリ公開範囲変更は未実行。
+
 ## 0.3.49
 
 日付: 2027-01-01

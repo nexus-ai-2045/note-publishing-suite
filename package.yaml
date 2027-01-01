@@ -1,5 +1,5 @@
 name: note-publishing-suite
-version: 0.3.49
+version: 0.3.50
 license: MIT
 scope: repo-local
 repo_root: .
