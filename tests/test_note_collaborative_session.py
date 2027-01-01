@@ -587,7 +587,7 @@ def test_saves_do_not_rewrite_the_growing_history(store, monkeypatch):
 
 
 def test_history_saved_as_full_text_still_undoes_and_redoes(store):
-    """0.3.45 までの版が残した、全文を持つ戻す履歴を続きから使える。"""
+    """0.3.46 までの版が残した、全文を持つ戻す履歴を続きから使える。"""
     db, _ = store
     frame = lambda draft: {"draft": draft, "skeleton": {"sections": []}, "blocks": [], "proposal_statuses": {}}
     db.create_theme("題", "t")

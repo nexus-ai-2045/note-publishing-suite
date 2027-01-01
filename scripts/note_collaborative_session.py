@@ -140,7 +140,7 @@ def _pack_frame(frame: dict, above: dict) -> dict:
 
 def _unpack_frame(frame: dict, above: dict) -> dict:
     if "packed" not in frame:
-        return frame  # 0.3.45 までの、全文を持つ形
+        return frame  # 0.3.46 までの、全文を持つ形
     out = {"proposal_statuses": frame["proposal_statuses"]}
     for key in _FRAME_TEXTS:
         head, tail, middle = frame["packed"][key]
@@ -321,7 +321,7 @@ class SessionStore:
 
     @staticmethod
     def _open_history(state: dict) -> None:
-        """変更の前に、戻す履歴の一番上を全文へ戻す。0.3.45 までの全文を持つ形は、ここで下の版まで詰める。"""
+        """変更の前に、戻す履歴の一番上を全文へ戻す。0.3.46 までの全文を持つ形は、ここで下の版まで詰める。"""
         for article in state["articles"]:
             for stack in filter(None, (article.get("_undo"), article.get("_redo"))):
                 stack[:] = [*map(_pack_frame, stack[:-1], stack[1:]), _unpack_frame(stack[-1], article)]
